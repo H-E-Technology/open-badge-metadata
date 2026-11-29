@@ -27,7 +27,8 @@
     "./rule/*": "./dist/rule/*"
   },
   "files": [
-    "dist"
+    "dist",
+    "src"
   ],
   "sideEffects": false,
   "scripts": {

@@ -85,7 +85,7 @@ pnpm install
 pnpm typecheck
 pnpm test
 pnpm build        # dist/ に JS・型・JSON Schema を出す
-pnpm test:build   # site/ を作り、dist/ と site/ の中身と package.json の exports を確かめる（pnpm build の後）
+pnpm test:build   # site/ を作り、dist/ と site/ の中身、package.json の exports、パッケージに入る .map の参照先を確かめる（pnpm build の後）
 ```
 
 ## 文書

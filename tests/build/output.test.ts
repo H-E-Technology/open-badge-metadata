@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import packageJson from "../../package.json" with { type: "json" };
@@ -21,6 +21,7 @@ import {
  * - dist/ の JSON が、ソースの値と同じ内容であること
  * - site/ に、公開先の URL と同じ並びでファイルが置かれていること
  * - package.json の exports が指すファイルが存在すること
+ * - パッケージに入る .map の参照先が、パッケージの中で解決できること
  */
 
 const root = join(import.meta.dirname, "..", "..");
@@ -122,5 +123,35 @@ describe("package.json の exports", () => {
     for (const target of targets.filter((t) => !t.includes("*"))) {
       expect(existsSync(join(root, target)), target).toBe(true);
     }
+  });
+});
+
+describe("パッケージに入る .map", () => {
+  /** pnpm pack で作るパッケージに入るファイル（パッケージのルートからの相対パス） */
+  const packed = (
+    JSON.parse(
+      execFileSync("pnpm", ["pack", "--dry-run", "--json"], { cwd: root, encoding: "utf8" }),
+    ) as { files: { path: string }[] }
+  ).files.map((f) => f.path);
+  const maps = packed.filter((file) => file.endsWith(".map"));
+
+  it("宣言マップとソースマップが入っている", () => {
+    expect(maps.some((file) => file.endsWith(".d.ts.map"))).toBe(true);
+    expect(maps.some((file) => file.endsWith(".js.map"))).toBe(true);
+  });
+
+  it.each(maps)("%s の sources が、パッケージの中で解決できる", (file) => {
+    const map = readJson(join(root, file)) as {
+      sourceRoot?: string;
+      sources: string[];
+      sourcesContent?: (string | null)[];
+    };
+    expect(map.sources.length).toBeGreaterThan(0);
+    map.sources.forEach((source, i) => {
+      // マップの中にソースがあれば、それで解決できる
+      if (typeof map.sourcesContent?.[i] === "string") return;
+      const resolved = posix.normalize(posix.join(dirname(file), map.sourceRoot ?? "", source));
+      expect(packed, `${file} の ${source}`).toContain(resolved);
+    });
   });
 });
