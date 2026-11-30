@@ -14,16 +14,13 @@ import {
  * 記載例と照合用データで組んだバッジが、credentialSchema に並べる 2 つの JSON Schema
  * （OB 3.0 本体のものと、このルールのもの）を通ることを確かめる。
  * OB 3.0 本体の JSON Schema は tests/vendor/ に写したものを使い、ネットワークは使わない。
- * OB 3.0 本体の JSON Schema は format（date-time、uri など）も検証する。
- * このルールの JSON Schema は、ほかのテストと同じく format を検証しない。
+ * どちらの JSON Schema も、format（date-time、uri など）まで検証する。
  */
 
 const ajv = new Ajv2019({ strict: false, allErrors: true });
 addFormats.default(ajv);
 const validateObSchema = ajv.compile(obCredentialSchema);
-const validateRule = new Ajv2019({ strict: false, validateFormats: false }).compile(
-  toCredentialJsonSchema(),
-);
+const validateRule = ajv.compile(toCredentialJsonSchema());
 
 /** 記載例の構造化データと文章を、照合用データのものに差し替えたバッジ */
 const badgeFrom = (vector: NarrativeTestVector): unknown => {

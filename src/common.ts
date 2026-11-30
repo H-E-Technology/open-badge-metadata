@@ -64,43 +64,92 @@ export const CountryCode = z
 /** 日付（YYYY-MM-DD） */
 export const IsoDate = z.iso.date().describe("YYYY-MM-DD 形式の日付");
 
-/**
- * URL に使える形。スキームは http と https だけ（小文字）。
- * 空白、制御文字、`<`、`>`、`\` は使えない。
- * criteria.narrative には `<URL>` の形で入れるので、この形なら Markdown の中で URL が途中で切れない。
+/*
+ * RFC 3986 の URI の部品（docs/storage-rule.md の 4 章）。
+ * 使える文字は ASCII の英数字と `-._~!$&'()*+,;=:@/?#[]` と `%XX`（XX は 16 進数）だけで、
+ * 空白、制御文字、ASCII でない文字、`<`、`>`、`\`、`"`、`{`、`}`、`|`、`^`、`` ` `` は `%XX` で書く。
+ * JSON Schema の `pattern` にもそのまま出すので、フラグ（i など）は使わない。
  */
-export const HTTP_URL_PATTERN = /^https?:\/\/[^\s\x00-\x1f\x7f<>\\]+$/;
+const PCT_ENCODED = "%[0-9A-Fa-f]{2}";
+/** unreserved と sub-delims（RFC 3986 の 2.2 と 2.3） */
+const UNRESERVED_SUB_DELIMS = "A-Za-z0-9\\-._~!$&'()*+,;=";
+/** パスの 1 文字（pchar） */
+const PCHAR = `(?:[${UNRESERVED_SUB_DELIMS}:@]|${PCT_ENCODED})`;
+/** クエリとフラグメントの 1 文字 */
+const QUERY_OR_FRAGMENT_CHAR = `(?:[${UNRESERVED_SUB_DELIMS}:@/?]|${PCT_ENCODED})`;
+/** `?` のクエリと `#` のフラグメント（どちらも省ける） */
+const QUERY_AND_FRAGMENT = `(?:\\?${QUERY_OR_FRAGMENT_CHAR}*)?(?:#${QUERY_OR_FRAGMENT_CHAR}*)?`;
+const H16 = "[0-9A-Fa-f]{1,4}";
+const DEC_OCTET = "(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
+const IPV4_ADDRESS = `(?:${DEC_OCTET}\\.){3}${DEC_OCTET}`;
+const LS32 = `(?:${H16}:${H16}|${IPV4_ADDRESS})`;
+/** IPv6 アドレス（RFC 3986 の 3.2.2） */
+const IPV6_ADDRESS = [
+  `(?:${H16}:){6}${LS32}`,
+  `::(?:${H16}:){5}${LS32}`,
+  `(?:${H16})?::(?:${H16}:){4}${LS32}`,
+  `(?:(?:${H16}:){0,1}${H16})?::(?:${H16}:){3}${LS32}`,
+  `(?:(?:${H16}:){0,2}${H16})?::(?:${H16}:){2}${LS32}`,
+  `(?:(?:${H16}:){0,3}${H16})?::${H16}:${LS32}`,
+  `(?:(?:${H16}:){0,4}${H16})?::${LS32}`,
+  `(?:(?:${H16}:){0,5}${H16})?::${H16}`,
+  `(?:(?:${H16}:){0,6}${H16})?::`,
+].join("|");
+/** `[` と `]` で囲んだ IP アドレス（IPv6 と IPvFuture） */
+const IP_LITERAL = `\\[(?:${IPV6_ADDRESS}|[Vv][0-9A-Fa-f]+\\.[${UNRESERVED_SUB_DELIMS}:]+)\\]`;
+/** ホスト名（reg-name）。IPv4 アドレスもこの形に入る。空のホストは使えない */
+const REG_NAME = `(?:[${UNRESERVED_SUB_DELIMS}]|${PCT_ENCODED})+`;
+/** `ユーザー情報@` */
+const USERINFO = `(?:[${UNRESERVED_SUB_DELIMS}:]|${PCT_ENCODED})*@`;
+
+/**
+ * URL に使える形。スキームは http と https だけ（小文字）で、全体は RFC 3986 の URI の形にする。
+ * ホストは空にできない。
+ * 空白、制御文字、`<`、`>`、`\` などは使えないので、criteria.narrative に `<URL>` の形で入れても
+ * Markdown の中で URL が途中で切れない。
+ * JSON Schema の `format: "uri"`（RFC 3986）で落ちる値は、この形にも合わない。
+ */
+export const HTTP_URL_PATTERN = new RegExp(
+  `^https?://(?:${USERINFO})?(?:${IP_LITERAL}|${REG_NAME})(?::[0-9]*)?(?:/${PCHAR}*)*${QUERY_AND_FRAGMENT}$`,
+);
 
 /**
  * http か https の URL。
  * z.url() は前後の空白などを取り除いた値を返すので使わず、値は書き換えずに判定する。
+ * URL.canParse()（WHATWG URL）で読めない値（ポートが 65535 を超えるなど）も落とす。これは JSON Schema では確かめない。
  */
 export const HttpUrl = z
   .string()
-  .regex(HTTP_URL_PATTERN, "http か https の URL で書いてください（空白、< > \\ は使えません）")
+  .regex(
+    HTTP_URL_PATTERN,
+    "http か https の URL を RFC 3986 の形で書いてください（ASCII でない文字、空白、< > \\ { } | ^ ` などは %XX で書きます）",
+  )
   .refine((v) => URL.canParse(v), { message: "URL として読めません" })
   .meta({ format: "uri" })
   .describe("http か https の URL");
 
 /**
  * 組織の識別子に使える形。スキームは http、https、did、urn だけ（小文字）。
- * - `http://`、`https://`: 組織の Web ページなどの URL
+ * - `http://`、`https://`: 組織の Web ページなどの URL（HTTP_URL_PATTERN と同じ形）
  * - `did:<メソッド名>:`: OB 3.0 の発行者で使われる DID（メソッド名は小文字の英数字）
  * - `urn:<名前空間>:`: 法人番号などの URN（名前空間は英数字とハイフンで 32 文字まで）
- * 空白、制御文字、`<`、`>`、`\` は使えない。
+ * `did:` と `urn:` は、その後に 1 文字以上のパス（RFC 3986 の pchar と `/`）を続け、クエリとフラグメントを足せる。
+ * 使える文字は HTTP_URL_PATTERN と同じ。
  */
-export const ORGANIZATION_ID_PATTERN =
-  /^(?:https?:\/\/|did:[a-z0-9]+:|urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:)[^\s\x00-\x1f\x7f<>\\]+$/;
+export const ORGANIZATION_ID_PATTERN = new RegExp(
+  `${HTTP_URL_PATTERN.source}|^(?:did:[a-z0-9]+:|urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:)(?:${PCHAR}|/)+${QUERY_AND_FRAGMENT}$`,
+);
 
 /**
  * 組織の識別子（URL、DID、URN）。`javascript:` や `data:` などは使えない。
  * z.url() は前後の空白などを取り除いた値を返すので使わず、値は書き換えずに判定する。
+ * URL.canParse()（WHATWG URL）で読めない値も落とす。これは JSON Schema では確かめない。
  */
 export const OrganizationId = z
   .string()
   .regex(
     ORGANIZATION_ID_PATTERN,
-    "http か https の URL、did: の DID、urn: の URN で書いてください（空白、< > \\ は使えません）",
+    "http か https の URL、did: の DID、urn: の URN を RFC 3986 の形で書いてください（ASCII でない文字、空白、< > \\ { } | ^ ` などは %XX で書きます）",
   )
   .refine((v) => URL.canParse(v), { message: "URI として読めません" })
   .meta({ format: "uri" })

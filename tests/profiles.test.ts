@@ -131,8 +131,9 @@ describe("microcredential（記述子の構造化データ）", () => {
     it.each([
       "https://example.org/eqf/6",
       "http://example.org/eqf/6",
-      "https://example.org/skills/(v2)/[ds-1]?q=a&b=c#x",
-      "https://例え.jp/パス",
+      "https://example.org/skills/(v2)/%5Bds-1%5D?q=a&b=c#x",
+      "https://xn--r8jz45g.jp/%E3%83%91%E3%82%B9",
+      "https://[2001:db8::1]/eqf/6",
     ])("http と https の URL を通す: %s", (url) => {
       expect(validate(withUrl(url)).success).toBe(true);
     });
@@ -149,6 +150,14 @@ describe("microcredential（記述子の構造化データ）", () => {
       " https://example.org/x",
       "https://example.org/<x>",
       "https://example.org/a\\b",
+      "https:///eqf/6",
+      "https://example.org/a\u0085b",
+      "https://例え.jp/パス",
+      "https://example.org/{x}",
+      "https://example.org/a|b",
+      "https://example.org/%zz",
+      "https://example.org/a[b]",
+      "https://example.org/a#b#c",
     ])("使えないスキームや文字を含む URL を落とす: %j", (url) => {
       const result = validate(withUrl(url));
       expect(result.success).toBe(false);
