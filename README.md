@@ -62,6 +62,8 @@ import schema from "@h-e-technology/open-badge-metadata/schemas/microcredential.
 
 同じファイルは、`$id` の URL（`<公開先>/schemas/<id>/<版>.json`）でも配信しています。置き場所の決め方は [docs/storage-rule.md](docs/storage-rule.md) の 5 章にあります。
 
+JSON Schema の検証ツールで読み込むときは、ドラフトの版に合わせます。`schema.json` は Draft 2019-09、プロファイルの JSON Schema は Draft 2020-12 です。Ajv なら、それぞれ `ajv/dist/2019` と `ajv/dist/2020` のクラスで読み込み、`format: "uri"` のために ajv-formats を足します。`schema.json` には strict モードの `strictTuples` の警告が出るので、`strictTuples: false` を足します（検証の結果は変わりません）。詳しくは [docs/storage-rule.md](docs/storage-rule.md) の 5 章の「JSON Schema の読み込み方」にあります。
+
 ## プロファイル
 
 | id | 内容 | 状態 |

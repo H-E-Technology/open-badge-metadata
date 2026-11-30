@@ -12,6 +12,7 @@ import {
   completionCertificateProfile,
   euMicrocredentialProfile,
   microCredentialProfile,
+  profiles,
   toCredentialJsonSchema,
   toCriteriaNarrative,
   toJsonSchema,
@@ -31,6 +32,8 @@ import {
  * 書き換えの例は両方に通し、結果をそろえて比べる。
  * JSON Schema は、format を確かめない Ajv と、ajv-formats で format（uri）も確かめる Ajv の両方で当てる。
  * どちらの検証ツールでも、validateBadge() / validateMetadata() と同じ結果になることを確かめる。
+ * 最後に、既定の設定（strict モード）の Ajv で、例外も警告も無く読み込めることを確かめる
+ * （docs/storage-rule.md の 5 章「JSON Schema の読み込み方」）。
  */
 
 // テストでは JSON を自由に書き換えるので、型を付けない
@@ -417,6 +420,16 @@ const badgeCases: [name: string, change: (b: Json) => void, valid: boolean][] = 
     true,
   ],
   [
+    "@context が VC 2.0 のコンテキストだけ",
+    (b) => (b["@context"] = [b["@context"][0]]),
+    false,
+  ],
+  [
+    "@context が VC 2.0 と OB 3.0 のコンテキストだけ",
+    (b) => (b["@context"] = b["@context"].slice(0, 2)),
+    false,
+  ],
+  [
     "@context の 2 番目が OB 3.0 ではない",
     (b) => (b["@context"][1] = "https://example.org/context.json"),
     false,
@@ -740,4 +753,40 @@ describe("URL の pattern と format: uri", () => {
     expect(() => new RegExp(HTTP_URL_PATTERN.source, "u")).not.toThrow();
     expect(() => new RegExp(ORGANIZATION_ID_PATTERN.source, "u")).not.toThrow();
   });
+});
+
+describe("既定の設定（strict モード）の Ajv での読み込み", () => {
+  /** Ajv が出した警告とログを集める */
+  const collectLogs = () => {
+    const logs: string[] = [];
+    const record = (...args: unknown[]) => void logs.push(args.join(" "));
+    return { logs, logger: { log: record, warn: record, error: record } };
+  };
+
+  it("schema.json は、Ajv2019 + ajv-formats で例外を出さない。警告は @context の strictTuples だけ", () => {
+    const { logs, logger } = collectLogs();
+    const ajv = withFormats(new Ajv2019({ logger }));
+    expect(() => ajv.compile(toCredentialJsonSchema())).not.toThrow();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatch(/^strict mode: "items" is 2-tuple, .*"#\/properties\/%40context"$/);
+  });
+
+  it("schema.json は、Ajv2019 + ajv-formats + strictTuples: false で例外も警告も出さない", () => {
+    const { logs, logger } = collectLogs();
+    const validate = withFormats(new Ajv2019({ logger, strictTuples: false })).compile(
+      toCredentialJsonSchema(),
+    );
+    expect(logs).toEqual([]);
+    expect(validate(exampleBadge)).toBe(true);
+  });
+
+  it.each(profiles.map((p) => [p.id, p] as const))(
+    "プロファイル %s の JSON Schema は、Ajv2020 + ajv-formats で例外も警告も出さない",
+    (_, profile) => {
+      const { logs, logger } = collectLogs();
+      const ajv = withFormats(new Ajv2020({ logger }));
+      expect(() => ajv.compile(toJsonSchema(profile))).not.toThrow();
+      expect(logs).toEqual([]);
+    },
+  );
 });
