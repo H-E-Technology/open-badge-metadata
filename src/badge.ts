@@ -167,7 +167,9 @@ const containsValue = (value: string) => ({ contains: { const: value } });
  * TypeScript 以外からも使えるよう、validateBadge() が確かめる決まりを JSON Schema で書く。
  * 同じ入力に validateBadge() と同じ結果を返す。ただし、次は JSON Schema では書けないので含まない。
  * - criteria.narrative が、構造化データから作った文章と一致すること
- * - URL の書式（format: "uri" で示す。確かめるかどうかは検証ツールによる）
+ * - URL の項目と組織の識別子が、WHATWG URL（URL.canParse()）で読めること（RFC 3986 の URI の形は pattern で確かめる）
+ * - テキストのキーと languages の値を、大文字小文字を無視して比べた重複
+ * - learnerEffort.contactHours が totalHours 以下であること
  */
 export function toCredentialJsonSchema(): Record<string, unknown> {
   const credentialSchemaEntry = {

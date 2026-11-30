@@ -1,10 +1,13 @@
 import { Ajv2019 } from "ajv/dist/2019.js";
 import { Ajv2020 } from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
 import { describe, expect, it } from "vitest";
 import exampleBadge from "../examples/microcredential-badge.json" with { type: "json" };
 import {
   CONTEXT_URL,
   CREDENTIAL_SCHEMA_URL,
+  HTTP_URL_PATTERN,
+  ORGANIZATION_ID_PATTERN,
   OB_EXTENSIONS_CONTEXT_URL,
   completionCertificateProfile,
   euMicrocredentialProfile,
@@ -26,6 +29,8 @@ import {
  * 配信する JSON Schema（schema.json と dist/schemas/*.json）が、
  * validateBadge() / validateMetadata() と同じ入力で同じ結果になることを確かめる。
  * 書き換えの例は両方に通し、結果をそろえて比べる。
+ * JSON Schema は、format を確かめない Ajv と、ajv-formats で format（uri）も確かめる Ajv の両方で当てる。
+ * どちらの検証ツールでも、validateBadge() / validateMetadata() と同じ結果になることを確かめる。
  */
 
 // テストでは JSON を自由に書き換えるので、型を付けない
@@ -34,6 +39,19 @@ type Json = any;
 const ajvOptions = { strict: false, validateFormats: false } as const;
 const validateBadgeSchema = new Ajv2019(ajvOptions).compile(toCredentialJsonSchema());
 const validateProfileSchema = new Ajv2020(ajvOptions).compile(toJsonSchema(microCredentialProfile));
+
+/** format も確かめる Ajv */
+const withFormats = <T extends Ajv2019 | Ajv2020>(ajv: T): T => {
+  addFormats.default(ajv);
+  return ajv;
+};
+const ajvWithFormatsOptions = { strict: false } as const;
+const validateBadgeSchemaWithFormats = withFormats(new Ajv2019(ajvWithFormatsOptions)).compile(
+  toCredentialJsonSchema(),
+);
+const validateProfileSchemaWithFormats = withFormats(new Ajv2020(ajvWithFormatsOptions)).compile(
+  toJsonSchema(microCredentialProfile),
+);
 
 const baseDescriptors = (): Json =>
   structuredClone(exampleBadge.credentialSubject.achievement.microCredentialDescriptors);
@@ -185,6 +203,56 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
       }),
     false,
   ],
+  ...(
+    [
+      ["https://example.org/skills/ds-1", true],
+      ["http://example.org/skills/ds-1", true],
+      ["https://example.org/skills/(v2)/%5Bds-1%5D?q=a&b=c#x", true],
+      ["https://xn--r8jz45g.jp/%E3%83%91%E3%82%B9", true],
+      ["https://user:pass@example.org:8443/a;b=c/~d?e=f/g?h#i/j?k", true],
+      ["https://[2001:db8::1]:8443/a", true],
+      ["https://192.0.2.1/a", true],
+      ["https://example.org/a\u0005b", false],
+      ["https://example.org/a\u0085b", false],
+      ["https://example.org/a\u009fb", false],
+      ["https://例え.jp/パス", false],
+      ["https://example.org/{x}", false],
+      ["https://example.org/a|b", false],
+      ["https://example.org/a^b", false],
+      ["https://example.org/a`b", false],
+      ['https://example.org/a"b', false],
+      ["https://example.org/%zz", false],
+      ["https://example.org/%4", false],
+      ["https://example.org/a[b]", false],
+      ["https://example.org/a#b#c", false],
+      ["https://example.org:8a/x", false],
+      ["https:///skills/ds-1", false],
+      ["https://[2001:db8::1/a", false],
+      ["https://[example.org]/a", false],
+      ["https://[v1.x]/a", false],
+    ] as const
+  ).map(
+    ([url, valid]): [string, (d: Json) => void, boolean] => [
+      `学修成果の alignment の targetUrl が ${JSON.stringify(url)}`,
+      (d) =>
+        (d.learningOutcomes[0].alignment = {
+          type: ["Alignment"],
+          targetName: "スキル標準",
+          targetUrl: url,
+        }),
+      valid,
+    ],
+  ),
+  [
+    "レベルの URL に C1 制御文字（NEL）",
+    (d) => (d.levels = [{ framework: "EQF", value: "6", url: "https://example.org/eqf\u0085" }]),
+    false,
+  ],
+  [
+    "外部質保証の URL に ASCII でない文字",
+    (d) => (d.qualityAssurance.external = [{ name: { ja: "認証" }, url: "https://例え.jp/qa" }]),
+    false,
+  ],
   ["レベルが空の配列", (d) => (d.levels = []), false],
   ["外部質保証が空の配列", (d) => (d.qualityAssurance.external = []), false],
   ["前提条件が空の配列", (d) => (d.prerequisites = []), false],
@@ -241,6 +309,25 @@ const zodOnlyCases: [name: string, change: (d: Json) => void][] = [
   [
     "テキストに大文字小文字だけが違う言語タグを並べる",
     (d) => (d.certification = { ja: "認定", JA: "認定" }),
+  ],
+  // RFC 3986 の形だが、WHATWG URL（URL.canParse()）では読めない URL
+  [
+    "学修成果の alignment の URL のポートが 65535 を超える",
+    (d) =>
+      (d.learningOutcomes[0].alignment = {
+        type: ["Alignment"],
+        targetName: "スキル標準",
+        targetUrl: "https://example.org:65536/x",
+      }),
+  ],
+  [
+    "学修成果の alignment の URL のホストが範囲外の IPv4 アドレス",
+    (d) =>
+      (d.learningOutcomes[0].alignment = {
+        type: ["Alignment"],
+        targetName: "スキル標準",
+        targetUrl: "https://192.0.2.256/x",
+      }),
   ],
 ];
 
@@ -442,7 +529,8 @@ describe("構造化データ: validateMetadata() と dist/schemas/microcredentia
     expect({
       validateMetadata: validateMetadata(microCredentialProfile, descriptors).success,
       jsonSchema: validateProfileSchema(descriptors),
-    }).toEqual({ validateMetadata: valid, jsonSchema: valid });
+      jsonSchemaWithFormats: validateProfileSchemaWithFormats(descriptors),
+    }).toEqual({ validateMetadata: valid, jsonSchema: valid, jsonSchemaWithFormats: valid });
   });
 
   it.each(zodOnlyCases)("JSON Schema では確かめない: %s", (_, change) => {
@@ -451,7 +539,8 @@ describe("構造化データ: validateMetadata() と dist/schemas/microcredentia
     expect({
       validateMetadata: validateMetadata(microCredentialProfile, descriptors).success,
       jsonSchema: validateProfileSchema(descriptors),
-    }).toEqual({ validateMetadata: false, jsonSchema: true });
+      jsonSchemaWithFormats: validateProfileSchemaWithFormats(descriptors),
+    }).toEqual({ validateMetadata: false, jsonSchema: true, jsonSchemaWithFormats: true });
   });
 
   it("必須の記述子だけのデータ", () => {
@@ -468,7 +557,8 @@ describe("バッジ全体: validateBadge() と schema.json", () => {
     expect({
       validateBadge: validateBadge(badge).success,
       jsonSchema: validateBadgeSchema(badge),
-    }).toEqual({ validateBadge: valid, jsonSchema: valid });
+      jsonSchemaWithFormats: validateBadgeSchemaWithFormats(badge),
+    }).toEqual({ validateBadge: valid, jsonSchema: valid, jsonSchemaWithFormats: valid });
   });
 
   it.each(badgeCases)("%s", (_, change, valid) => {
@@ -477,7 +567,8 @@ describe("バッジ全体: validateBadge() と schema.json", () => {
     expect({
       validateBadge: validateBadge(badge).success,
       jsonSchema: validateBadgeSchema(badge),
-    }).toEqual({ validateBadge: valid, jsonSchema: valid });
+      jsonSchemaWithFormats: validateBadgeSchemaWithFormats(badge),
+    }).toEqual({ validateBadge: valid, jsonSchema: valid, jsonSchemaWithFormats: valid });
   });
 
   it("文章と構造化データの一致は、JSON Schema では確かめない", () => {
@@ -493,6 +584,7 @@ describe("バッジ全体: validateBadge() と schema.json", () => {
     );
     expect(validateBadge(badge).success).toBe(true);
     expect(validateBadgeSchema(badge)).toBe(true);
+    expect(validateBadgeSchemaWithFormats(badge)).toBe(true);
   });
 });
 
@@ -503,6 +595,9 @@ describe("ほかのプロファイルの JSON Schema", () => {
   ] as const)("$0.id: 正しいメタデータを通す", (profile, metadata) => {
     expect(validateMetadata(profile, metadata).success).toBe(true);
     expect(new Ajv2020(ajvOptions).compile(toJsonSchema(profile))(metadata)).toBe(true);
+    expect(
+      withFormats(new Ajv2020(ajvWithFormatsOptions)).compile(toJsonSchema(profile))(metadata),
+    ).toBe(true);
   });
 
   describe("組織の識別子（Organization.id）", () => {
@@ -555,16 +650,34 @@ describe("ほかのプロファイルの JSON Schema", () => {
       ["https://example.org/a b", false],
       ["did:example:<x>", false],
       ["urn:example:a\\b", false],
+      ["https://[2001:db8::1]/about", true],
+      ["did:web:example.ac.jp%3A8443:org", true],
+      ["urn:example:a/b?c=d#e", true],
+      ["https://example.org/a\u0005", false],
+      ["https://example.org/a\u0085", false],
+      ["did:example:a\u0085", false],
+      ["urn:corp:例", false],
+      ["did:web:例.jp", false],
+      ["https://例え.jp", false],
+      ["did:example:{x}", false],
+      ["urn:example:a|b", false],
+      ["did:example:%zz", false],
+      ["urn:example:a#b#c", false],
+      ["urn:example:?x", false],
     ];
 
     describe.each(withOrgId)("%s", (_, profile, withId) => {
       const validateJson = new Ajv2020(ajvOptions).compile(toJsonSchema(profile));
+      const validateJsonWithFormats = withFormats(new Ajv2020(ajvWithFormatsOptions)).compile(
+        toJsonSchema(profile),
+      );
       it.each(ids)("%j", (id, valid) => {
         const metadata = withId(id);
         expect({
           validateMetadata: validateMetadata(profile, metadata).success,
           jsonSchema: validateJson(metadata),
-        }).toEqual({ validateMetadata: valid, jsonSchema: valid });
+          jsonSchemaWithFormats: validateJsonWithFormats(metadata),
+        }).toEqual({ validateMetadata: valid, jsonSchema: valid, jsonSchemaWithFormats: valid });
       });
     });
   });
@@ -575,5 +688,56 @@ describe("ほかのプロファイルの JSON Schema", () => {
     expect(
       new Ajv2020(ajvOptions).compile(toJsonSchema(completionCertificateProfile))(metadata),
     ).toBe(false);
+  });
+});
+
+describe("URL の pattern と format: uri", () => {
+  const isUri = withFormats(new Ajv2020(ajvWithFormatsOptions)).compile({
+    type: "string",
+    format: "uri",
+  });
+
+  /** 決まった種から作る疑似乱数（mulberry32。テストの結果を毎回同じにする）。0 以上 n 未満の整数を返す */
+  const random = (() => {
+    let seed = 26;
+    return (n: number): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
+    };
+  })();
+  const chars = [
+    ..."aZ09-._~!$&'()*+,;=:@/?#[]%",
+    ..."fF",
+    ..." <>\\\"{}|^`",
+    "\u0000",
+    "\u001f",
+    "\u007f",
+    "\u0085",
+    "\u009f",
+    "\u00a0",
+    "例",
+  ];
+  const prefixes = ["https://", "http://", "https://[::1]", "did:web:", "urn:example:"];
+  const values = Array.from({ length: 20000 }, () => {
+    const length = random(12);
+    let value = prefixes[random(prefixes.length)]!;
+    for (let i = 0; i < length; i++) value += chars[random(chars.length)];
+    return value;
+  });
+
+  it("pattern に合う値は、どれも format: uri（RFC 3986）にも合う", () => {
+    const mismatched = values.filter(
+      (v) => (HTTP_URL_PATTERN.test(v) || ORGANIZATION_ID_PATTERN.test(v)) && !isUri(v),
+    );
+    expect(mismatched).toEqual([]);
+    // 確かめた値の中に、pattern に合う値が十分にある
+    expect(values.filter((v) => ORGANIZATION_ID_PATTERN.test(v)).length).toBeGreaterThan(1000);
+  });
+
+  it("pattern は、JSON Schema の検証ツールと同じく u フラグでも読める", () => {
+    expect(() => new RegExp(HTTP_URL_PATTERN.source, "u")).not.toThrow();
+    expect(() => new RegExp(ORGANIZATION_ID_PATTERN.source, "u")).not.toThrow();
   });
 });

@@ -57,8 +57,11 @@
 - 表に無い項目名は使えない。項目名の打ち間違いを検証で見つけるためである。
 - `alignment`（学修成果の `alignment` と、バッジ本体の `achievement.alignment`）には、OB 3.0 の `Alignment` が定める `type`、`targetName`、`targetUrl`、`targetCode`、`targetDescription`、`targetFramework`、`targetType` だけを書ける。`type` には `Alignment` を含め、`targetName` と `targetUrl` は必須である。ほかの項目は OB 3.0 の JSON-LD コンテキストに定義が無く、署名の前処理（JSON-LD としての処理）で失敗するか、処理系によっては黙って捨てられて署名の対象から外れる。JSON Schema では `additionalProperties: false` で同じ決まりを確かめる。
 - 選択の配列は、値が無ければ項目ごと省く。空の配列は使えない。
-- URL の項目（`alignment.targetUrl`、`qualityAssurance` の `url`、`levels[].url`、`prerequisites[].url`、`stackableInto[].url`）は、スキームが `http` か `https`（小文字）の URL に限る。`javascript:` や `data:` などは使えない。空白、制御文字、`<`、`>`、`\` も使えない。`criteria.narrative` は Markdown として表示されるので、押せるリンクになる URL を限り、6 章の `<URL>` の形で途中が切れないようにするためである。JSON Schema では `pattern` で同じ決まりを確かめる。
-- このルールの記述子ではないが、ほかのプロファイルの組織の識別子（`eu-microcredential` の `awardingBody[].id` と `qualityAssurance.body.id`、`completion-certificate` の `provider.id`）は、スキームが `http`、`https`、`did`、`urn`（小文字）のものに限る。`did:` は OB 3.0 の発行者で使われる DID（`did:<メソッド名>:…`、メソッド名は小文字の英数字）、`urn:` は法人番号などの URN（`urn:<名前空間>:…`）に使う。`javascript:` や `data:` などは使えず、空白、制御文字、`<`、`>`、`\` も使えない。値は書き換えずに確かめ、JSON Schema では `pattern` で同じ決まりを確かめる。
+- URL の項目（`alignment.targetUrl`、`qualityAssurance` の `url`、`levels[].url`、`prerequisites[].url`、`stackableInto[].url`）は、スキームが `http` か `https`（小文字）の URL に限る。`javascript:` や `data:` などは使えない。`criteria.narrative` は Markdown として表示されるので、押せるリンクになる URL を限り、6 章の `<URL>` の形で途中が切れないようにするためである。
+- このルールの記述子ではないが、ほかのプロファイルの組織の識別子（`eu-microcredential` の `awardingBody[].id` と `qualityAssurance.body.id`、`completion-certificate` の `provider.id`）は、スキームが `http`、`https`、`did`、`urn`（小文字）のものに限る。`did:` は OB 3.0 の発行者で使われる DID（`did:<メソッド名>:…`、メソッド名は小文字の英数字）、`urn:` は法人番号などの URN（`urn:<名前空間>:…`）に使う。`javascript:` や `data:` などは使えない。
+- URL の項目と組織の識別子は、RFC 3986 の URI の形で書く。使える文字は ASCII の英数字、`-._~!$&'()*+,;=:@/?#`、`[`、`]`、`%XX`（`XX` は 16 進数 2 桁）だけである。`#`（フラグメントの区切り）は 1 つだけ、`[` と `]` は IPv6 アドレスのホストを囲むときだけ使える。ASCII でない文字（日本語のドメイン名やパスなど）、空白、制御文字（U+0000〜U+001F、U+007F〜U+009F）、`<`、`>`、`\`、`"`、`{`、`}`、`|`、`^`、`` ` `` は、そのままでは使えないので、`%XX`（UTF-8 のバイトごと）で書く。日本語のドメイン名は `xn--` で始まる形（Punycode）で書く。`http://` と `https://` の後のホストは空にできない。JSON Schema の `format: "uri"` で落ちる値を、この決まりは通さない。
+- そのうえで、URL の項目と組織の識別子は、WHATWG URL（`URL.canParse()`）で読める値に限る。たとえば、ポートが 65535 を超える URL は使えない。
+- 値は書き換えずに確かめ、JSON Schema では `pattern` で同じ形を確かめる（WHATWG URL で読めるかは確かめない。5 章）。
 - `learnerEffort.totalHours` の下限 10 は、フレームワーク 1.0 の条件（1 つのマイクロクレデンシャルの学習量は 10 時間以上）による。フレームワークの上限（学位課程 1 年分）は時間数で決まっていないので、検証しない。
 - 数値の項目（`learnerEffort` の `totalHours` と `contactHours`、`recognitions[].amount`）は、0.25 の倍数（小数は `.25`、`.5`、`.75` だけ）で、100000 以下にする。100000 は、学位課程 4 年分（124 単位 × 45 時間 ≒ 5580 時間）より十分大きい、値の誤りを落とすための上限である。どちらも、6 章の文章で数値がどの言語でも同じ文字になるようにするための決まりである（指数表記や丸めの誤差が出ない）。0.1 の刻みにしないのは、0.1 が 2 進数で正確に表せず、JSON Schema の `multipleOf` の結果が検証ツールによって割れるためである。0.1 刻みのポイント（`1.2` CEU など）は `description` に書く。JSON Schema では `multipleOf` と `maximum` で同じ決まりを確かめる。
 - `recognitions` はフレームワークで必須の記述子なので、単位もポイントも出ない講座は `kind: "none"` を 1 件だけ入れる。ほかの認定とは並べず、`scheme` と `amount` は書かない。
@@ -108,7 +111,7 @@ OB 3.0 の仕様（付録 C.1）に従い、発行する側は次を入れる。
 `schema.json` は、同じバッジに `validateBadge()` と同じ結果を返す。ただし、次の決まりは JSON Schema では確かめない。
 
 - `criteria.narrative` が、構造化データから作った文章と一致すること。TypeScript 以外で実装するときは、`test-vectors.json` で文章の生成を突き合わせる。
-- URL の書式。`format: "uri"` で示しているが、`format` を確かめるかどうかは検証ツールによる。
+- URL の項目と組織の識別子が、WHATWG URL（`URL.canParse()`）で読めること（4 章）。RFC 3986 の URI の形は `pattern` で確かめるので、`format: "uri"` を確かめる検証ツールでも、確かめない検証ツールでも、結果は同じになる。
 - テキストのキーと `languages` の値を、大文字小文字を無視して比べた重複（4 章）。`languages` に書かれたとおりに同じ値が重なることは、`uniqueItems` で確かめる。
 - `learnerEffort.contactHours` が `totalHours` 以下であること（4 章）。
 
@@ -169,7 +172,7 @@ OB 3.0 の仕様（付録 C.1）に従い、発行する側は次を入れる。
 - テキストを並べるときの括弧や区切り（`（`、`）`、` / `）、見出し、箇条書きのハイフン、コロンなど、このルールが付ける文字にはエスケープを付けない。テキストを並べるときは、値ごとにエスケープしてから並べる。
 - 区分の名前（`対面（Onsite）` など）と数値は、このルールが決めた文字なので、エスケープしない。授業言語の言語タグ（表に無い言語）も、英数字とハイフンだけなので、そのまま書く。
 - 学修成果のリンクの文字（`targetName`）も、同じエスケープを付ける。例: `targetName` が `スキル標準 [第2版]` なら `[スキル標準 \[第2版\]](<https://example.org/skills/ds-1>)`。
-- URL は `<URL>` の形（Markdown の自動リンク）で書き、エスケープは付けない。自動リンクの中ではバックスラッシュエスケープが効かないためである。名前の後ろに続ける URL も、学修成果のリンク先も同じ。URL の中の `[`、`]`、`(`、`)` は、そのまま書く。URL に空白、`<`、`>` が無いことは、4 章の決まりで確かめている。
+- URL は `<URL>` の形（Markdown の自動リンク）で書き、エスケープは付けない。自動リンクの中ではバックスラッシュエスケープが効かないためである。名前の後ろに続ける URL も、学修成果のリンク先も同じ。URL の中の `(`、`)`、`%XX`、IPv6 アドレスのホストを囲む `[`、`]` は、そのまま書く。URL に空白、`<`、`>` が無いことは、4 章の決まりで確かめている。
 - このパッケージでは、エスケープを `escapeMarkdown()` にまとめている。
 - この書き方で作った文章の例は、照合用データ（`test-vectors.json`）の「Markdown のエスケープが要る値」にある。
 
@@ -289,7 +292,7 @@ OB 3.0 の仕様（付録 C.1）に従い、発行する側は次を入れる。
 
 - このルールのコンテキストは、VC 2.0 と OB 3.0 のコンテキストと合わせて、JSON-LD の処理系で展開と正規化（署名の前処理）ができる。定義の無い項目名は、処理系が失敗として扱う。
 - 7 章の記載例と、照合用データの構造化データで組んだバッジは、OB 3.0 本体の JSON Schema と、このルールの JSON Schema の両方を通る。記載例は `examples/microcredential-badge.json` にあり、7 章の JSON と同じ内容である。OB 3.0 本体の JSON Schema は、1EdTech が公開しているものの写し（`tests/vendor/`）を、format の検証も含めて当てている（`tests/ob3-schema.test.ts`）。
-- `schema.json` と `validateBadge()`、プロファイルの JSON Schema と `validateMetadata()` は、テストで使う書き換えの例のすべてで同じ結果になる（5 章で挙げた、JSON Schema では確かめない決まりを除く）。
+- `schema.json` と `validateBadge()`、プロファイルの JSON Schema と `validateMetadata()` は、テストで使う書き換えの例のすべてで同じ結果になる（5 章で挙げた、JSON Schema では確かめない決まりを除く）。JSON Schema は、`format` を確かめない検証ツールと、ajv-formats で `format` も確かめる検証ツールの両方で当てている（`tests/json-schema.test.ts`）。
 - 照合用データ（`test-vectors.json`）の構造化データは、どれも JSON-LD の処理系で展開できる。照合用データには、4 章のすべての項目（URL の項目と、`alignment` の 7 項目を含む）が入っている。
 
 ## 参考
