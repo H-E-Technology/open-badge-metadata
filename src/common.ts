@@ -95,8 +95,8 @@ const IPV6_ADDRESS = [
   `(?:(?:${H16}:){0,5}${H16})?::${H16}`,
   `(?:(?:${H16}:){0,6}${H16})?::`,
 ].join("|");
-/** `[` と `]` で囲んだ IP アドレス（IPv6 と IPvFuture） */
-const IP_LITERAL = `\\[(?:${IPV6_ADDRESS}|[Vv][0-9A-Fa-f]+\\.[${UNRESERVED_SUB_DELIMS}:]+)\\]`;
+/** `[` と `]` で囲んだ IPv6 アドレス。RFC 3986 の IPvFuture（`[v1.x]` など）は使えない */
+const IP_LITERAL = `\\[(?:${IPV6_ADDRESS})\\]`;
 /** ホスト名（reg-name）。IPv4 アドレスもこの形に入る。空のホストは使えない */
 const REG_NAME = `(?:[${UNRESERVED_SUB_DELIMS}]|${PCT_ENCODED})+`;
 /** `ユーザー情報@` */

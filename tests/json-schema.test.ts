@@ -229,6 +229,7 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
       ["https:///skills/ds-1", false],
       ["https://[2001:db8::1/a", false],
       ["https://[example.org]/a", false],
+      ["https://[v1.x]/a", false],
     ] as const
   ).map(
     ([url, valid]): [string, (d: Json) => void, boolean] => [
@@ -696,12 +697,14 @@ describe("URL の pattern と format: uri", () => {
     format: "uri",
   });
 
-  /** 決まった種から作る疑似乱数（テストの結果を毎回同じにする） */
+  /** 決まった種から作る疑似乱数（mulberry32。テストの結果を毎回同じにする）。0 以上 n 未満の整数を返す */
   const random = (() => {
     let seed = 26;
     return (n: number): number => {
-      seed = (seed * 1103515245 + 12345) % 2 ** 31;
-      return seed % n;
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
     };
   })();
   const chars = [
