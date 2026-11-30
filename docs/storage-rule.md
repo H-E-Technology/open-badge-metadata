@@ -131,6 +131,35 @@ OB 3.0 の仕様（付録 C.1）に従い、発行する側は次を入れる。
 - `$id` の URL でファイルを開けるように、GitHub Pages にも同じ並びで置く（`scripts/build-site.ts`）。
 - プロファイルの版を上げると、`$id` も別の URL になる。公開先が決まって `RULE_BASE_URL` を差し替えると、`$id` もそれに合わせて変わる。
 
+### JSON Schema の読み込み方
+
+TypeScript 以外で検証するときは、JSON Schema の検証ツールに次のように読み込む。
+
+| ファイル | ドラフトの版 | Ajv（JavaScript）で読み込むクラス |
+| --- | --- | --- |
+| `schema.json` | Draft 2019-09 | `Ajv2019`（`ajv/dist/2019`） |
+| プロファイルの JSON Schema（`dist/schemas/<id>.json`） | Draft 2020-12 | `Ajv2020`（`ajv/dist/2020`） |
+
+- URL の項目に `format: "uri"` を書いている。Ajv の既定の設定（strict モード）は、知らない `format` があると例外を出すので、ajv-formats を足す（`format` を確かめない `validateFormats: false` でもよい）。URL の項目は `pattern` で RFC 3986 の URI の形を確かめているので、`format` を確かめても確かめなくても、結果は同じになる。
+- `schema.json` の `@context` は、1 番目と 2 番目の値を `items`（配列で書く形）で確かめ、3 番目以降にもコンテキストを書けるようにしている。Ajv の strict モードは、3 番目以降を書ける `items` に `strictTuples` の警告を出す（Ajv は、`items` の値の数と `minItems` が同じで、`maxItems` も同じか `additionalItems: false` のときだけ警告を出さない）。警告は読み込みを止めず、検証の結果も変えない。警告を消すには、`strictTuples: false` を足す。
+- プロファイルの JSON Schema は、ajv-formats を足した既定の設定で、例外も警告も無く読み込める。
+
+```ts
+import { Ajv2019 } from "ajv/dist/2019.js";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import addFormats from "ajv-formats";
+
+const badgeAjv = new Ajv2019({ strictTuples: false });
+addFormats(badgeAjv);
+const validateBadgeJson = badgeAjv.compile(badgeSchema); // schema.json
+
+const profileAjv = new Ajv2020();
+addFormats(profileAjv);
+const validateMetadataJson = profileAjv.compile(profileSchema); // dist/schemas/<id>.json
+```
+
+この読み込み方で、上の「公開するファイル」で挙げた、JSON Schema では確かめない決まりのほかは、`validateBadge()` と `validateMetadata()` と同じ結果になる。
+
 ## 6. `criteria.narrative` の作り方
 
 構造化データから、ガイドライン 3.0 の記載例と同じ書式で作る。
@@ -292,7 +321,7 @@ OB 3.0 の仕様（付録 C.1）に従い、発行する側は次を入れる。
 
 - このルールのコンテキストは、VC 2.0 と OB 3.0 のコンテキストと合わせて、JSON-LD の処理系で展開と正規化（署名の前処理）ができる。定義の無い項目名は、処理系が失敗として扱う。
 - 7 章の記載例と、照合用データの構造化データで組んだバッジは、OB 3.0 本体の JSON Schema と、このルールの JSON Schema の両方を通る。記載例は `examples/microcredential-badge.json` にあり、7 章の JSON と同じ内容である。OB 3.0 本体の JSON Schema は、1EdTech が公開しているものの写し（`tests/vendor/`）を、format の検証も含めて当てている（`tests/ob3-schema.test.ts`）。
-- `schema.json` と `validateBadge()`、プロファイルの JSON Schema と `validateMetadata()` は、テストで使う書き換えの例のすべてで同じ結果になる（5 章で挙げた、JSON Schema では確かめない決まりを除く）。JSON Schema は、`format` を確かめない検証ツールと、ajv-formats で `format` も確かめる検証ツールの両方で当てている（`tests/json-schema.test.ts`）。
+- `schema.json` と `validateBadge()`、プロファイルの JSON Schema と `validateMetadata()` は、テストで使う書き換えの例のすべてで同じ結果になる（5 章で挙げた、JSON Schema では確かめない決まりを除く）。JSON Schema は、`format` を確かめない検証ツールと、ajv-formats で `format` も確かめる検証ツールの両方で当てている（`tests/json-schema.test.ts`）。また、`schema.json` は Ajv2019 + ajv-formats の既定の設定で例外を出さず（警告は `@context` の `strictTuples` だけ）、`strictTuples: false` を足すと警告も出さない。プロファイルの JSON Schema は、Ajv2020 + ajv-formats の既定の設定で例外も警告も出さない。
 - 照合用データ（`test-vectors.json`）の構造化データは、どれも JSON-LD の処理系で展開できる。照合用データには、4 章のすべての項目（URL の項目と、`alignment` の 7 項目を含む）が入っている。
 
 ## 参考

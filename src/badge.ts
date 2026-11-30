@@ -194,10 +194,12 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
     properties: {
       "@context": {
         type: "array",
-        minItems: 1,
         // 1 番目は VC 2.0、2 番目は OB 3.0 のコンテキスト（Draft 2019-09 の、配列で書く items）。
         // 拡張用とこのルールのコンテキストは、どちらも 1 番目と 2 番目の値にはなり得ないので、
-        // contains で 3 番目以降のどこかにあることを確かめられる。2 つの順は問わない
+        // contains で 3 番目以降のどこかにあることを確かめられる。2 つの順は問わない。
+        // 3 番目以降も書けるので、tuple を閉じない（additionalItems: false も maxItems も付けない）。
+        // strict モードの Ajv は、閉じていない tuple に strictTuples の警告を出す（5 章）
+        minItems: 2,
         items: [
           { const: VC_CONTEXT_URL },
           { type: "string", pattern: OB_CONTEXT_URL_PATTERN.source },
