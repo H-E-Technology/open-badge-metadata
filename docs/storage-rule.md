@@ -312,10 +312,10 @@ const validateMetadataJson = profileAjv.compile(profileSchema); // dist/schemas/
 - 必須の記述子がそろっていて、4 章の形に合っている。
 - `criteria.narrative` が、構造化データから 6 章の書式で作った文章と一致する。
 - `achievementType` が `MicroCredential` で、`alignment` にフレームワークが入っている（ガイドライン 3.0 の求め）。
-- ガイドライン 3.0 が必須とする OB 3.0 本体の項目（発行機関の名前、発行日、学習者を識別する情報、名称、内容）が入っている。
+- ガイドライン 3.0 が必須とする OB 3.0 本体の項目（発行機関の名前、発行日、学習者を識別する情報、名称、内容）が入っている。発行日（`validFrom`）は、OB 3.0 本体の DateTimeZ のとおり、タイムゾーン付きの日時（`2025-04-01T00:00:00Z`、`2025-04-01T09:00:00+09:00` など）で書く。秒まで書き、`T` と `Z` は大文字、タイムゾーンは `Z` か `±hh:mm` で書く。うるう秒（`23:59:60`）は使えない。発行機関の名前（`issuer.name`）、名称（`achievement.name`）、内容（`achievement.description`）は、空白でない文字を 1 つ以上含める。空白（全角の空白と改行を含む）だけの値は使えない。改行は使える。
 - `@context` と `credentialSchema` が、5 章のとおりに入っている。`@context` は、1 番目と 2 番目を位置で、拡張用とこのルールのコンテキストを 3 番目以降に含まれているかで確かめる。
 
-このパッケージの `validateBadge()` が、上の 5 つを確かめる。`schema.json` は、このうち文章との一致のほかを、JSON Schema で書けるかぎり確かめる（5 章）。署名と、OB 3.0 本体の項目の細かい形は確かめない。
+このパッケージの `validateBadge()` が、上の 5 つを確かめる。`schema.json` は、このうち文章との一致のほかを、JSON Schema で書けるかぎり確かめる（5 章）。署名と、OB 3.0 本体の項目の細かい形（上に書いたことのほか）は確かめない。`schema.json` は、発行日を `format: "date-time"` と、`format` を確かめない検証ツールのための `pattern` で確かめ、名前と内容を `pattern`（`\S`）で確かめる。
 
 確かめてあること:
 

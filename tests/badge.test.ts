@@ -147,6 +147,44 @@ describe("validateBadge", () => {
     expect(failedPaths({ ...rest, issuer })).toEqual(["issuer.name", "validFrom"]);
   });
 
+  it.each([
+    ["日時として読めない", "tomorrow"],
+    ["日付だけ", "2025-04-01"],
+    ["タイムゾーンが無い", "2025-04-01T00:00:00"],
+    ["秒が無い", "2025-04-01T00:00Z"],
+    ["日付と時刻の間が空白", "2025-04-01 00:00:00Z"],
+    ["無い日付", "2025-02-29T00:00:00Z"],
+  ])("発行日が%sなら落とす（%s）", (_, validFrom) => {
+    expect(failedPaths({ ...exampleBadge, validFrom })).toEqual(["validFrom"]);
+  });
+
+  it.each(["2025-04-01T09:00:00+09:00", "2025-04-01T00:00:00.123Z", "2024-02-29T00:00:00Z"])(
+    "タイムゾーン付きの発行日を通す（%s）",
+    (validFrom) => {
+      expect(validateBadge({ ...exampleBadge, validFrom }).success).toBe(true);
+    },
+  );
+
+  it("発行機関の名前、名称、内容が空白だけなら落とす", () => {
+    const wrong = withChange((b) => {
+      b.issuer.name = "\n";
+      b.credentialSubject.achievement.name = "   ";
+      b.credentialSubject.achievement.description = "\u3000";
+    });
+    expect(failedPaths(wrong)).toEqual([
+      "issuer.name",
+      "credentialSubject.achievement.name",
+      "credentialSubject.achievement.description",
+    ]);
+  });
+
+  it("内容は複数行でもよい", () => {
+    const multiline = withChange((b) => {
+      b.credentialSubject.achievement.description = "1 行目\n2 行目";
+    });
+    expect(validateBadge(multiline).success).toBe(true);
+  });
+
   it("構造化データの形が決まりに合わなければ落とす", () => {
     const wrong = withChange((b) => {
       b.credentialSubject.achievement.microCredentialDescriptors.learnerEffort.totalHours = 5;
