@@ -17,10 +17,33 @@ import {
  * 格納ルールに沿ったバッジ全体（OpenBadgeCredential）の検証。
  *
  * 確かめるのは、このルールとガイドライン 3.0 が求めることだけ。
+ * ガイドライン 3.0 が必須とする OB 3.0 本体の項目は、値が入っていることまでを確かめる
+ * （発行日は日時として読めること、名前と内容は空白だけでないこと）。
  * 署名や、OB 3.0 本体の項目の細かい形（issuer.type など）は確かめない。
  * そちらは OB 3.0 本体の JSON Schema と検証ツールに任せる。
  * そのため、ここに無い項目はそのまま通す（looseObject）。
  */
+
+/**
+ * 空白でない文字を 1 つ以上含む文字列（発行機関の名前、名称、内容）。
+ * 改行は使える（内容は複数行になりうる）。値は書き換えずに判定する。
+ */
+const NonBlankString = z
+  .string()
+  .regex(/\S/, "空白だけにしないでください")
+  .describe("空白でない文字を 1 つ以上含む文字列");
+
+/**
+ * OB 3.0 本体の DateTimeZ（タイムゾーン付きの日時。例: 2025-04-01T00:00:00Z、2025-04-01T09:00:00+09:00）。
+ * 秒まで書き、タイムゾーンは Z か ±hh:mm で書く。T と Z は大文字。
+ * JSON Schema には format: date-time と、format を確かめない検証ツールのための pattern が出る。
+ */
+const DateTimeZ = z.iso
+  .datetime({
+    offset: true,
+    error: "タイムゾーン付きの日時（例: 2025-04-01T00:00:00Z）で書いてください",
+  })
+  .describe("タイムゾーン付きの日時（OB 3.0 の DateTimeZ）");
 
 const CredentialSchemaEntry = z.looseObject({
   id: z.string().min(1),
@@ -34,10 +57,10 @@ export const MicroCredentialBadge = z
     /** 発行機関。ガイドライン 3.0 は、名前を実際の発行では必須としている */
     issuer: z.looseObject({
       id: z.string().min(1),
-      name: z.string().min(1),
+      name: NonBlankString,
     }),
     /** 発行日 */
-    validFrom: z.string().min(1),
+    validFrom: DateTimeZ,
     credentialSchema: z.union([CredentialSchemaEntry, z.array(CredentialSchemaEntry)]),
     credentialSubject: z
       .looseObject({
@@ -45,9 +68,9 @@ export const MicroCredentialBadge = z
         identifier: z.array(z.unknown()).min(1).optional(),
         achievement: z.looseObject({
           /** マイクロクレデンシャル名称 */
-          name: z.string().min(1),
+          name: NonBlankString,
           /** 内容 */
-          description: z.string().min(1),
+          description: NonBlankString,
           achievementType: z.literal(ACHIEVEMENT_TYPE),
           alignment: z.array(Alignment).min(1),
           criteria: z.looseObject({
@@ -177,6 +200,7 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
     required: ["id", "type"],
     properties: { id: NON_EMPTY_STRING, type: NON_EMPTY_STRING },
   };
+  const nonBlankString = embeddedJsonSchema(NonBlankString);
   const ruleCredentialSchema = {
     type: "object",
     required: ["id", "type"],
@@ -219,9 +243,9 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
       issuer: {
         type: "object",
         required: ["id", "name"],
-        properties: { id: NON_EMPTY_STRING, name: NON_EMPTY_STRING },
+        properties: { id: NON_EMPTY_STRING, name: nonBlankString },
       },
-      validFrom: NON_EMPTY_STRING,
+      validFrom: embeddedJsonSchema(DateTimeZ),
       credentialSchema: {
         anyOf: [
           { allOf: [credentialSchemaEntry, ruleCredentialSchema] },
@@ -247,8 +271,8 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
               "microCredentialDescriptors",
             ],
             properties: {
-              name: NON_EMPTY_STRING,
-              description: NON_EMPTY_STRING,
+              name: nonBlankString,
+              description: nonBlankString,
               achievementType: { const: ACHIEVEMENT_TYPE },
               alignment: {
                 type: "array",
