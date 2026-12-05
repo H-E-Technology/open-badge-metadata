@@ -162,6 +162,56 @@ describe("JSON-LD コンテキスト", () => {
     await expect(jsonld.expand(badge, options)).rejects.toThrow();
   });
 
+  it("type に定義の無い値を並べると、展開の段階で失敗する", async () => {
+    const descriptors = exampleBadge.credentialSubject.achievement.microCredentialDescriptors;
+    const withOther = badgeWith({ ...descriptors, type: ["MicroCredentialDescriptors", "Other"] });
+    await expect(jsonld.expand(withOther, options)).rejects.toThrow();
+
+    const alignmentWithOther = badgeWith({
+      ...descriptors,
+      learningOutcomes: [
+        {
+          description: { ja: "統計手法を適用する" },
+          alignment: {
+            type: ["Alignment", "Other"],
+            targetName: "a",
+            targetUrl: "https://e.org/a",
+          },
+        },
+      ],
+    });
+    await expect(jsonld.expand(alignmentWithOther, options)).rejects.toThrow();
+  });
+
+  it("type に決まった値を重ねて書いても展開できる", async () => {
+    const descriptors = await expandDescriptors(
+      badgeWith({
+        ...exampleBadge.credentialSubject.achievement.microCredentialDescriptors,
+        type: ["MicroCredentialDescriptors", "MicroCredentialDescriptors"],
+        learningOutcomes: [
+          {
+            description: { ja: "統計手法を適用する" },
+            alignment: {
+              type: ["Alignment", "Alignment"],
+              targetName: "a",
+              targetUrl: "https://e.org/a",
+            },
+          },
+        ],
+      }),
+    );
+    // 展開では、重ねた値はそのまま残る
+    expect(descriptors["@type"]).toEqual([
+      term("MicroCredentialDescriptors"),
+      term("MicroCredentialDescriptors"),
+    ]);
+    const outcome = descriptors[term("learningOutcomes")][0]["@list"][0];
+    expect(outcome[`${OB}alignment`][0]["@type"]).toEqual([
+      "https://schema.org/AlignmentObject",
+      "https://schema.org/AlignmentObject",
+    ]);
+  });
+
   it("署名の前処理（RDF への正規化）ができる", async () => {
     const nquads = await jsonld.canonize(exampleBadge, {
       ...options,

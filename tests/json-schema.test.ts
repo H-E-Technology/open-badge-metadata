@@ -64,7 +64,28 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
   ["記載例のまま", () => {}, true],
   ["type に MicroCredentialDescriptors が無い", (d) => (d.type = ["Foo"]), false],
   ["type が空", (d) => (d.type = []), false],
-  ["type にほかの値も並べる", (d) => (d.type = ["MicroCredentialDescriptors", "Other"]), true],
+  // type には MicroCredentialDescriptors だけを書ける。ほかの値は JSON-LD の処理で失敗しうる
+  ["type にほかの値も並べる", (d) => (d.type = ["MicroCredentialDescriptors", "Other"]), false],
+  [
+    "type に絶対 IRI も並べる",
+    (d) => (d.type = ["MicroCredentialDescriptors", "https://example.org/Other"]),
+    false,
+  ],
+  [
+    "type に接頭辞付きの値も並べる",
+    (d) => (d.type = ["MicroCredentialDescriptors", "ex:Other"]),
+    false,
+  ],
+  [
+    "type に OB 3.0 の語も並べる",
+    (d) => (d.type = ["MicroCredentialDescriptors", "Achievement"]),
+    false,
+  ],
+  [
+    "type に MicroCredentialDescriptors を重ねて書く",
+    (d) => (d.type = ["MicroCredentialDescriptors", "MicroCredentialDescriptors"]),
+    true,
+  ],
   ["テキストに言語が 1 つも無い", (d) => (d.learningOutcomes[0].description = {}), false],
   ["省略できるテキストでも、言語が 1 つも無い", (d) => (d.certification = {}), false],
   [
@@ -109,16 +130,24 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
       }),
     false,
   ],
-  [
-    "学修成果の alignment の type に Alignment とほかの値",
-    (d) =>
-      (d.learningOutcomes[0].alignment = {
-        type: ["Alignment", "Extra"],
-        targetName: "スキル標準",
-        targetUrl: "https://example.org/skills/1",
-      }),
-    true,
-  ],
+  ...[
+    "Extra",
+    "https://example.org/Other",
+    "ex:Other",
+    "Achievement",
+    "MicroCredentialDescriptors",
+  ].map(
+    (other): (typeof descriptorCases)[number] => [
+      `学修成果の alignment の type に Alignment と ${other}`,
+      (d) =>
+        (d.learningOutcomes[0].alignment = {
+          type: ["Alignment", other],
+          targetName: "スキル標準",
+          targetUrl: "https://example.org/skills/1",
+        }),
+      false,
+    ],
+  ),
   [
     "学修成果の alignment に OB 3.0 の 7 項目をすべて書く",
     (d) =>
@@ -500,6 +529,18 @@ const badgeCases: [name: string, change: (b: Json) => void, valid: boolean][] = 
   [
     "alignment の type に Alignment が無い",
     (b) => (b.credentialSubject.achievement.alignment[0].type = ["X"]),
+    false,
+  ],
+  ...["Other", "https://example.org/Other", "MicroCredentialDescriptors"].map(
+    (other): (typeof badgeCases)[number] => [
+      `alignment の type に Alignment と ${other}`,
+      (b) => (b.credentialSubject.achievement.alignment[0].type = ["Alignment", other]),
+      false,
+    ],
+  ),
+  [
+    "alignment の type が空",
+    (b) => (b.credentialSubject.achievement.alignment[0].type = []),
     false,
   ],
   [
