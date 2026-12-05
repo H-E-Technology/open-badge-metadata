@@ -74,7 +74,7 @@ JSON Schema の検証ツールで読み込むときは、ドラフトの版に�
 
 ## プロファイルを足すとき
 
-1. `src/profiles/<id>.ts` に `defineProfile()` で書く（出典は `references` に入れる）
+1. `src/profiles/<id>.ts` に `defineProfile()` で書く（出典は `references` に入れる）。オブジェクトは `z.strictObject()` で書き、決まりに無い項目を通さない（配信する JSON Schema の `additionalProperties: false` と結果をそろえる）
 2. `src/index.ts` の export と `profiles` に足す
 3. `tests/` に通る例と落ちる例を足す
 

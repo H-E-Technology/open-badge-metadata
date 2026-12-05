@@ -714,6 +714,62 @@ describe("ほかのプロファイルの JSON Schema", () => {
     });
   });
 
+  describe("決まりに無い項目", () => {
+    const cases = [
+      [
+        "eu-microcredential の最上位",
+        euMicrocredentialProfile,
+        { ...validEuMicrocredential, extra: 1 },
+      ],
+      [
+        "eu-microcredential の learner",
+        euMicrocredentialProfile,
+        { ...validEuMicrocredential, learner: { ...validEuMicrocredential.learner, extra: 1 } },
+      ],
+      [
+        "eu-microcredential の awardingBody（組織）",
+        euMicrocredentialProfile,
+        { ...validEuMicrocredential, awardingBody: [{ name: { ja: "サンプル大学" }, extra: 1 }] },
+      ],
+      [
+        "eu-microcredential の level",
+        euMicrocredentialProfile,
+        { ...validEuMicrocredential, level: { framework: "EQF", value: "6", extra: 1 } },
+      ],
+      [
+        "completion-certificate の最上位（打ち間違えた項目名）",
+        completionCertificateProfile,
+        { ...validCompletionCertificate, certificateNumbr: "A-1" },
+      ],
+      [
+        "completion-certificate の provider（組織）",
+        completionCertificateProfile,
+        {
+          ...validCompletionCertificate,
+          provider: { ...validCompletionCertificate.provider, extra: 1 },
+        },
+      ],
+      [
+        "completion-certificate の period",
+        completionCertificateProfile,
+        {
+          ...validCompletionCertificate,
+          period: { ...validCompletionCertificate.period, extra: 1 },
+        },
+      ],
+    ] as const;
+
+    it.each(cases)("%s は、validateMetadata() でも JSON Schema でも落とす", (_, profile, metadata) => {
+      expect({
+        validateMetadata: validateMetadata(profile, metadata).success,
+        jsonSchema: new Ajv2020(ajvOptions).compile(toJsonSchema(profile))(metadata),
+        jsonSchemaWithFormats: withFormats(new Ajv2020(ajvWithFormatsOptions)).compile(
+          toJsonSchema(profile),
+        )(metadata),
+      }).toEqual({ validateMetadata: false, jsonSchema: false, jsonSchemaWithFormats: false });
+    });
+  });
+
   it("テキストに言語が 1 つも無ければ、JSON Schema でも落とす", () => {
     const metadata = { ...validCompletionCertificate, programName: {} };
     expect(validateMetadata(completionCertificateProfile, metadata).success).toBe(false);
