@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import exampleBadge from "../examples/microcredential-badge.json" with { type: "json" };
-import { validateBadge } from "../src/index.ts";
+import { TEXT_VALUE_PATTERN, validateBadge } from "../src/index.ts";
 
 /*
  * 文書の記載例（docs/storage-rule.md の 7 章の JSON）と examples/microcredential-badge.json が
@@ -39,5 +39,13 @@ describe("docs/storage-rule.md の記載例", () => {
   it("validateBadge() を通る", () => {
     const result = validateBadge(JSON.parse(blocks[0] ?? ""));
     expect(result.success ? [] : result.issues).toEqual([]);
+  });
+});
+
+describe("docs/storage-rule.md の正規表現", () => {
+  it("4 章のテキストの値の pattern は、TEXT_VALUE_PATTERN と同じ", () => {
+    const section = sectionOf(storageRule, "## 4. 項目");
+    const m = /テキストの値の 2 つの決まりを `pattern`（`([^`]+)`）で確かめる/.exec(section);
+    expect(m?.[1]).toBe(TEXT_VALUE_PATTERN.source);
   });
 });
