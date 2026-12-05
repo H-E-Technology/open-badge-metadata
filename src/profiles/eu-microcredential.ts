@@ -15,10 +15,13 @@ import { defineProfile, type ProfileMetadata } from "../profile.ts";
  *
  * ⚠️ 国内フレームワーク 1.0 とは必須項目が違い、格納ルール案（docs/storage-rule.md）の
  *    形にもなっていない。残すか消すかは未決（docs/open-questions.md）。
+ *
+ * 項目名の打ち間違いを見逃さないよう、決まりに無い項目は通さない（strictObject）。
+ * 配信する JSON Schema の additionalProperties: false と同じ結果になる。
  */
-export const EuMicrocredentialMetadata = z.object({
+export const EuMicrocredentialMetadata = z.strictObject({
   /** 1. 学習者の識別情報 */
-  learner: z.object({
+  learner: z.strictObject({
     name: z.string().min(1).optional(),
     /** 学籍番号やメールのハッシュなど。OB3 の credentialSubject.identifier と合わせる */
     identifier: z.string().min(1),
@@ -34,26 +37,26 @@ export const EuMicrocredentialMetadata = z.object({
   /** 6. 学習成果 */
   learningOutcomes: z.array(LocalizedText).min(1),
   /** 7. 想定学習量（時間）。ECTS 単位があれば併記 */
-  notionalWorkload: z.object({
+  notionalWorkload: z.strictObject({
     hours: z.number().positive(),
     ectsCredits: z.number().positive().optional(),
   }),
   /** 8. 水準（EQF / 各国の資格枠組みなど）。該当しない場合は省略ではなく null を明示する */
   level: z
-    .object({
+    .strictObject({
       framework: z.string().min(1), // 例: "EQF"
       value: z.string().min(1), // 例: "6"
     })
     .nullable(),
   /** 9. 評価の種類 */
-  assessment: z.object({
+  assessment: z.strictObject({
     types: z.array(AssessmentMethod).min(1),
     description: LocalizedText.optional(),
   }),
   /** 10. 学習活動への参加形態 */
   participationForm: ParticipationMode,
   /** 11. 品質保証の種類 */
-  qualityAssurance: z.object({
+  qualityAssurance: z.strictObject({
     description: LocalizedText,
     /** 外部の認証・評価機関があれば */
     body: Organization.optional(),

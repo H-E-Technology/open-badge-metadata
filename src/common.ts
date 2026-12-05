@@ -155,8 +155,8 @@ export const OrganizationId = z
   .meta({ format: "uri" })
   .describe("組織の識別子（http か https の URL、did: の DID、urn: の URN）");
 
-/** 組織 */
-export const Organization = z.object({
+/** 組織。決まりに無い項目は通さない（strictObject） */
+export const Organization = z.strictObject({
   name: LocalizedText,
   /** 組織の識別子。許す形は OrganizationId を参照 */
   id: OrganizationId.optional(),
