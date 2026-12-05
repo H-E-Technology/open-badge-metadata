@@ -21,9 +21,14 @@ const LINE_BREAK_OR_CONTROL = "\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029";
  * - 空白でない文字を 1 つ以上含む（空白だけの値は使えない）
  * 値は criteria.narrative に 1 行で入るので、改行を許すと偽の見出しや空行を作れてしまう。
  * 前後の空白は取り除かず、書かれたとおりに扱う。
+ *
+ * 先頭の空白、最初の空白でない文字、残り、の 3 つに分けて読む。最初の空白でない文字の位置が
+ * 1 つに決まるので、合わない値でも、後戻りは値の長さに比例する回数で終わる。
+ * 「空白でない文字」をどこに当ててもよい書き方（`^[^…]*[^\\s…][^…]*$`）は、後戻りが長さの 2 乗に
+ * なり、長い値で検証を止められる。JSON Schema の `pattern` にもそのまま出すので、どちらにも効く。
  */
 export const TEXT_VALUE_PATTERN = new RegExp(
-  `^[^${LINE_BREAK_OR_CONTROL}]*[^\\s${LINE_BREAK_OR_CONTROL}][^${LINE_BREAK_OR_CONTROL}]*$`,
+  `^[^\\S${LINE_BREAK_OR_CONTROL}]*[^\\s${LINE_BREAK_OR_CONTROL}][^${LINE_BREAK_OR_CONTROL}]*$`,
 );
 
 /**

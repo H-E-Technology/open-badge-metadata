@@ -9,6 +9,7 @@ import {
   HTTP_URL_PATTERN,
   ORGANIZATION_ID_PATTERN,
   OB_EXTENSIONS_CONTEXT_URL,
+  TEXT_VALUE_PATTERN,
   completionCertificateProfile,
   euMicrocredentialProfile,
   microCredentialProfile,
@@ -723,22 +724,100 @@ describe("ほかのプロファイルの JSON Schema", () => {
   });
 });
 
+/** 決まった種から作る疑似乱数（mulberry32。テストの結果を毎回同じにする）。0 以上 n 未満の整数を返す */
+const seededRandom = (seed: number) => (n: number): number => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
+};
+
+describe("テキストの値の pattern", () => {
+  /** 改行と制御文字（docs/storage-rule.md の 4 章） */
+  const notInText = "\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029";
+  /** 決まりをそのまま書いた形。「空白でない文字」をどこに当ててもよいので、後戻りが長さの 2 乗になる */
+  const straightforward = new RegExp(`^[^${notInText}]*[^\\s${notInText}][^${notInText}]*$`);
+
+  it("決まりをそのまま書いた形と、どの値でも同じ結果になる", () => {
+    const random = seededRandom(42);
+    const chars = [
+      ..."aZ0#-",
+      " ",
+      "\u3000",
+      "\u00a0",
+      "\ufeff",
+      "\u2000",
+      "\u2028",
+      "\u2029",
+      "\t",
+      "\n",
+      "\r",
+      "\u000b",
+      "\u0000",
+      "\u007f",
+      "\u0085",
+      "\u009f",
+      "例",
+      "😀",
+    ];
+    const values = Array.from({ length: 20000 }, () => {
+      const length = random(8);
+      let value = "";
+      for (let i = 0; i < length; i++) value += chars[random(chars.length)];
+      return value;
+    });
+    for (const flags of ["", "u"]) {
+      const pattern = new RegExp(TEXT_VALUE_PATTERN.source, flags);
+      const expected = new RegExp(straightforward.source, flags);
+      expect(values.filter((v) => pattern.test(v) !== expected.test(v))).toEqual([]);
+    }
+    // 確かめた値の中に、合う値と合わない値が十分にある
+    const matched = values.filter((v) => TEXT_VALUE_PATTERN.test(v)).length;
+    expect(matched).toBeGreaterThan(2000);
+    expect(values.length - matched).toBeGreaterThan(2000);
+  });
+
+  describe("長い値でも、判定がすぐ終わる", () => {
+    const n = 100_000;
+    const longValues: [name: string, value: string][] = [
+      ["空白でない文字の後に改行", `${"a".repeat(n)}\n`],
+      ["空白の後に改行", `${" ".repeat(n)}\n`],
+      ["空白と空白でない文字の後に制御文字", `${" ".repeat(n / 2)}${"a".repeat(n / 2)}\u0000`],
+      ["全角の空白だけ", "\u3000".repeat(n)],
+    ];
+    /** 決まりをそのまま書いた形では、10 万文字で数十秒かかる */
+    const limitMs = 1000;
+    const elapsed = (f: () => unknown): number => {
+      const start = performance.now();
+      f();
+      return performance.now() - start;
+    };
+
+    it.each(longValues)("%s", (_, value) => {
+      const descriptors = structuredClone(minimalDescriptors) as Json;
+      descriptors.certification = { ja: value };
+      const badge = badgeWithDescriptors(descriptors);
+      const times = {
+        pattern: elapsed(() => TEXT_VALUE_PATTERN.test(value)),
+        validateMetadata: elapsed(() => validateMetadata(microCredentialProfile, descriptors)),
+        validateBadge: elapsed(() => validateBadge(badge)),
+        jsonSchema: elapsed(() => validateBadgeSchema(badge)),
+        jsonSchemaWithFormats: elapsed(() => validateBadgeSchemaWithFormats(badge)),
+      };
+      expect(Object.values(times).every((t) => t < limitMs), JSON.stringify(times)).toBe(true);
+      expect(validateBadge(badge).success).toBe(false);
+      expect(validateBadgeSchema(badge)).toBe(false);
+    });
+  });
+});
+
 describe("URL の pattern と format: uri", () => {
   const isUri = withFormats(new Ajv2020(ajvWithFormatsOptions)).compile({
     type: "string",
     format: "uri",
   });
 
-  /** 決まった種から作る疑似乱数（mulberry32。テストの結果を毎回同じにする）。0 以上 n 未満の整数を返す */
-  const random = (() => {
-    let seed = 26;
-    return (n: number): number => {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
-    };
-  })();
+  const random = seededRandom(26);
   const chars = [
     ..."aZ09-._~!$&'()*+,;=:@/?#[]%",
     ..."fF",
