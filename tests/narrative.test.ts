@@ -327,6 +327,13 @@ describe("授業言語", () => {
   it("言語の部分が表に無い言語タグは、タグのまま書く", () => {
     expect(languagesLine(["fr-CA", "jav"])).toBe("fr-CA、jav");
   });
+
+  it("言語の部分が同じタグが 2 つ以上あれば、名前に言語タグを添える", () => {
+    expect(languagesLine(["ja", "ja-JP"])).toBe("日本語（Japanese, ja）、日本語（Japanese, ja-JP）");
+    expect(languagesLine(["zh-Hans", "en-US", "ZH-hant"])).toBe(
+      "中国語（Chinese, zh-Hans）、英語（English）、中国語（Chinese, ZH-hant）",
+    );
+  });
 });
 
 describe("formatNumber", () => {

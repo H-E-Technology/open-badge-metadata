@@ -217,6 +217,19 @@ describe("microcredential（記述子の構造化データ）", () => {
     it("1 件も無ければ落とす", () => {
       expect(validate({ ...validDescriptors, recognitions: [] }).success).toBe(false);
     });
+
+    it("数値（amount）があって制度名（scheme）が無ければ、scheme の指摘で落とす", () => {
+      const result = validate({ ...validDescriptors, recognitions: [{ kind: "credit", amount: 2 }] });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.issues[0]?.path).toEqual(["recognitions", 0, "scheme"]);
+    });
+
+    it("制度名（scheme）だけで数値が無いのは通す", () => {
+      expect(
+        validate({ ...validDescriptors, recognitions: [{ kind: "credit", scheme: "UCTS" }] })
+          .success,
+      ).toBe(true);
+    });
   });
 
   describe("項目どうしの関係と重複", () => {

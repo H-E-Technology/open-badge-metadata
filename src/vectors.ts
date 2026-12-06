@@ -312,6 +312,44 @@ Digital certificate（Certificat numérique）
 - なし（None）`,
 };
 
+/**
+ * 言語の部分が同じ授業言語。同じ名前が並ばないよう、名前に言語タグを書かれたとおりに添える。
+ * 言語の部分が重ならない言語（ここでは英語）は、タグを添えない（docs/storage-rule.md の 6 章）。
+ */
+const sameLanguageTags: NarrativeTestVector = {
+  name: "言語の部分が同じ授業言語",
+  descriptors: {
+    type: ["MicroCredentialDescriptors"],
+    learningOutcomes: [{ description: { ja: "表形式のデータを集計できる" } }],
+    languages: ["ja", "ja-JP", "en", "zh-Hans", "zh-Hant", "fr", "fr-CA"],
+    participation: { mode: "online" },
+    learnerEffort: { totalHours: 10 },
+    assessments: [{ method: "exam" }],
+    qualityAssurance: { internal: { name: { ja: "教務委員会による審査" } } },
+    recognitions: [{ kind: "none" }],
+  },
+  narrative: `学修成果 (Learning Outcomes):
+- 表形式のデータを集計できる
+
+授業言語 (Language):
+日本語（Japanese, ja）、日本語（Japanese, ja-JP）、英語（English）、中国語（Chinese, zh-Hans）、中国語（Chinese, zh-Hant）、fr、fr-CA
+
+授業の方法 (Form of participation):
+オンライン（Online）
+
+学習量（総学習時間） (Learner effort):
+10 時間（10 hours）
+
+評価の方法 (Type of assessment):
+- 試験（Exam）
+
+質保証 (Type of quality assurance):
+- 内部質保証（Internal）: 教務委員会による審査
+
+単位/その他認定 (Credit/Other recognition):
+- なし（None）`,
+};
+
 /** 小数と上限。小数は 0.25 の倍数、上限は 100000（docs/storage-rule.md の 4 章） */
 const numbers: NarrativeTestVector = {
   name: "小数と上限の数値",
@@ -405,6 +443,7 @@ export const narrativeTestVectors: readonly NarrativeTestVector[] = [
   full,
   escaping,
   regionalTags,
+  sameLanguageTags,
   numbers,
   jsonNumbers,
 ];
