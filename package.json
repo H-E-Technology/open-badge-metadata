@@ -4,7 +4,7 @@
   "description": "Open Badges 3.0 に入れるメタデータ（マイクロクレデンシャル、修了証明書など）のルールと型の定義",
   "license": "MIT",
   "type": "module",
-  "packageManager": "pnpm@11.9.0",
+  "packageManager": "pnpm@11.29.0",
   "engines": {
     "node": ">=22.18.0"
   },
