@@ -169,6 +169,32 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
   ["テキストに CR", (d) => (d.certification = { ja: "修了証\r" }), false],
   ["テキストに C1 制御文字（NEL）", (d) => (d.certification = { ja: "修了証\u0085" }), false],
   ["テキストに行区切り（U+2028）", (d) => (d.certification = { ja: "修了証\u2028x" }), false],
+  [
+    "テキストに、対になっていない上位サロゲート",
+    (d) => (d.certification = { ja: "修了証\ud83d" }),
+    false,
+  ],
+  [
+    "テキストに、対になっていない下位サロゲート",
+    (d) => (d.certification = { ja: "\ude00修了証" }),
+    false,
+  ],
+  [
+    "テキストに、逆の順に並んだサロゲート",
+    (d) => (d.certification = { ja: "修了証\ude00\ud83d" }),
+    false,
+  ],
+  ["テキストが絵文字だけ（対になったサロゲート）", (d) => (d.certification = { ja: "🎓" }), true],
+  [
+    "レベルの値に、対になっていないサロゲート",
+    (d) => (d.levels = [{ framework: "EQF", value: "\udbff" }]),
+    false,
+  ],
+  [
+    "テキストに U+10000 以上の漢字と絵文字",
+    (d) => (d.levels = [{ framework: "𠮷野家の枠組み", value: "😀 6" }]),
+    true,
+  ],
   ["テキストの前後に空白", (d) => (d.certification = { ja: " 修了証 " }), true],
   [
     "テキストに Markdown と HTML の記号",
@@ -793,8 +819,10 @@ describe("テキストの値の pattern", () => {
   const notInText = "\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029";
   /** 決まりをそのまま書いた形。「空白でない文字」をどこに当ててもよいので、後戻りが長さの 2 乗になる */
   const straightforward = new RegExp(`^[^${notInText}]*[^\\s${notInText}][^${notInText}]*$`);
+  /** 対になっていないサロゲートを含む（u フラグがあると、対になったサロゲートは 1 文字になり \p{Cs} に合わない） */
+  const hasLoneSurrogate = (v: string): boolean => /\p{Cs}/u.test(v);
 
-  it("決まりをそのまま書いた形と、どの値でも同じ結果になる", () => {
+  it("決まりをそのまま書いた形（と、対になっていないサロゲートを落とすこと）と、どの値でも同じ結果になる", () => {
     const random = seededRandom(42);
     const chars = [
       ..."aZ0#-",
@@ -815,6 +843,10 @@ describe("テキストの値の pattern", () => {
       "\u009f",
       "例",
       "😀",
+      "\ud83d",
+      "\ude00",
+      "\udbff",
+      "\udc00",
     ];
     const values = Array.from({ length: 20000 }, () => {
       const length = random(8);
@@ -825,11 +857,19 @@ describe("テキストの値の pattern", () => {
     for (const flags of ["", "u"]) {
       const pattern = new RegExp(TEXT_VALUE_PATTERN.source, flags);
       const expected = new RegExp(straightforward.source, flags);
-      expect(values.filter((v) => pattern.test(v) !== expected.test(v))).toEqual([]);
+      expect(
+        values.filter((v) => pattern.test(v) !== (expected.test(v) && !hasLoneSurrogate(v))),
+      ).toEqual([]);
     }
+    // 対になっていないサロゲートを含む値と、たまたま対になったサロゲート（絵文字など）を含む値が十分にある
+    expect(values.filter(hasLoneSurrogate).length).toBeGreaterThan(2000);
+    expect(
+      values.filter((v) => /[\ud800-\udbff][\udc00-\udfff]/.test(v) && TEXT_VALUE_PATTERN.test(v))
+        .length,
+    ).toBeGreaterThan(200);
     // 確かめた値の中に、合う値と合わない値が十分にある
     const matched = values.filter((v) => TEXT_VALUE_PATTERN.test(v)).length;
-    expect(matched).toBeGreaterThan(2000);
+    expect(matched).toBeGreaterThan(1000);
     expect(values.length - matched).toBeGreaterThan(2000);
   });
 
@@ -840,6 +880,7 @@ describe("テキストの値の pattern", () => {
       ["空白の後に改行", `${" ".repeat(n)}\n`],
       ["空白と空白でない文字の後に制御文字", `${" ".repeat(n / 2)}${"a".repeat(n / 2)}\u0000`],
       ["全角の空白だけ", "\u3000".repeat(n)],
+      ["絵文字の後に、対になっていないサロゲート", `${"😀".repeat(n / 2)}\ud800`],
     ];
     /** 決まりをそのまま書いた形では、10 万文字で数十秒かかる */
     const limitMs = 1000;

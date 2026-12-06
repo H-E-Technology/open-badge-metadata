@@ -15,9 +15,16 @@ export const hasCaseInsensitiveDuplicate = (values: readonly string[]): boolean 
 /** 改行と制御文字（C0 制御文字、DEL、C1 制御文字）と、Unicode の行区切り（U+2028）・段落区切り（U+2029） */
 const LINE_BREAK_OR_CONTROL = "\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029";
 
+/** サロゲート（U+D800〜U+DFFF）。1 つだけでは文字にならない */
+const SURROGATE = "\\ud800-\\udfff";
+
+/** 対になったサロゲート（上位 U+D800〜U+DBFF と下位 U+DC00〜U+DFFF の組）。U+10000 以上の文字（絵文字など） */
+const SURROGATE_PAIR = "[\\ud800-\\udbff][\\udc00-\\udfff]";
+
 /**
  * テキストの値に使える形（docs/storage-rule.md の 4 章）。
  * - 改行と制御文字（LINE_BREAK_OR_CONTROL）を含まない
+ * - 対になっていないサロゲートを含まない（UTF-8 で書けない文字列は使えない）
  * - 空白でない文字を 1 つ以上含む（空白だけの値は使えない）
  * 値は criteria.narrative に 1 行で入るので、改行を許すと偽の見出しや空行を作れてしまう。
  * 前後の空白は取り除かず、書かれたとおりに扱う。
@@ -25,10 +32,18 @@ const LINE_BREAK_OR_CONTROL = "\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029";
  * 先頭の空白、最初の空白でない文字、残り、の 3 つに分けて読む。最初の空白でない文字の位置が
  * 1 つに決まるので、合わない値でも、後戻りは値の長さに比例する回数で終わる。
  * 「空白でない文字」をどこに当ててもよい書き方（`^[^…]*[^\s…][^…]*$`）は、後戻りが長さの 2 乗に
- * なり、長い値で検証を止められる。JSON Schema の `pattern` にもそのまま出すので、どちらにも効く。
+ * なり、長い値で検証を止められる。
+ *
+ * JSON Schema の `pattern` にもそのまま出す。検証ツールによって u フラグを付けるもの（Ajv）と
+ * 付けないものがあるので、どちらでも同じ結果になる書き方にしている。
+ * u フラグがあると U+10000 以上の文字は 1 文字として `[^…]` に合い、
+ * u フラグが無いと 2 つのサロゲートの組として SURROGATE_PAIR に合う。
+ * 対になっていないサロゲートは、どちらでも合わない。
  */
+const TEXT_CHAR = `(?:[^${LINE_BREAK_OR_CONTROL}${SURROGATE}]|${SURROGATE_PAIR})`;
+const NON_SPACE_TEXT_CHAR = `(?:[^\\s${LINE_BREAK_OR_CONTROL}${SURROGATE}]|${SURROGATE_PAIR})`;
 export const TEXT_VALUE_PATTERN = new RegExp(
-  `^[^\\S${LINE_BREAK_OR_CONTROL}]*[^\\s${LINE_BREAK_OR_CONTROL}][^${LINE_BREAK_OR_CONTROL}]*$`,
+  `^[^\\S${LINE_BREAK_OR_CONTROL}]*${NON_SPACE_TEXT_CHAR}${TEXT_CHAR}*$`,
 );
 
 /**
@@ -39,9 +54,11 @@ export const TextValue = z
   .string()
   .regex(
     TEXT_VALUE_PATTERN,
-    "改行と制御文字を含めず、空白だけにしないでください",
+    "改行と制御文字、対になっていないサロゲートを含めず、空白だけにしないでください",
   )
-  .describe("改行と制御文字を含まず、空白でない文字を 1 つ以上含む文字列");
+  .describe(
+    "改行と制御文字、対になっていないサロゲートを含まず、空白でない文字を 1 つ以上含む文字列",
+  );
 
 /**
  * 多言語テキスト。キーは BCP 47 の言語タグ（"ja", "en" など）。最低 1 言語。

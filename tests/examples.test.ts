@@ -45,7 +45,7 @@ describe("docs/storage-rule.md の記載例", () => {
 describe("docs/storage-rule.md の正規表現", () => {
   it("4 章のテキストの値の pattern は、TEXT_VALUE_PATTERN と同じ", () => {
     const section = sectionOf(storageRule, "## 4. 項目");
-    const m = /テキストの値の 2 つの決まりを `pattern`（`([^`]+)`）で確かめる/.exec(section);
+    const m = /テキストの値の 3 つの決まりを `pattern`（`([^`]+)`）で確かめる/.exec(section);
     expect(m?.[1]).toBe(TEXT_VALUE_PATTERN.source);
   });
 });
