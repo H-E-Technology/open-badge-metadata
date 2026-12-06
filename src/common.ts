@@ -22,16 +22,33 @@ const SURROGATE = "\\ud800-\\udfff";
 const SURROGATE_PAIR = "[\\ud800-\\udbff][\\udc00-\\udfff]";
 
 /**
+ * 文字の向きを変える制御のうち、値の後ろの文字まで効くもの（埋め込み・上書き U+202A〜U+202E、
+ * 分離 U+2066〜U+2069）。criteria.narrative では値の後ろに URL などが続くので、並びを入れ替えて見せられる
+ */
+const BIDI_EMBEDDING_OR_ISOLATE = "\\u202a-\\u202e\\u2066-\\u2069";
+
+/**
+ * 表示すると何も見えない文字（幅の無い文字、向きの印、異体字セレクタ、空白に見えるハングルの埋め字など）。
+ * 文の中では使える（絵文字の U+200D、アラビア語の向きの印 U+200E・U+200F・U+061C など）が、
+ * 見える文字には数えない。ECMAScript の `\s` に入る U+FEFF はここに入れない
+ * （先頭の空白の選択肢が重なり、後戻りが増えるため）。
+ */
+const INVISIBLE =
+  "\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u2064\\u3164\\ufe00-\\ufe0f\\uffa0";
+
+/**
  * テキストの値に使える形（docs/storage-rule.md の 4 章）。
  * - 改行と制御文字（LINE_BREAK_OR_CONTROL）を含まない
+ * - 値の後ろまで効く文字の向きの制御（BIDI_EMBEDDING_OR_ISOLATE）を含まない
  * - 対になっていないサロゲートを含まない（UTF-8 で書けない文字列は使えない）
- * - 空白でない文字を 1 つ以上含む（空白だけの値は使えない）
+ * - 空白でも何も見えない文字（INVISIBLE）でもない文字を 1 つ以上含む（見えない値は使えない）
  * 値は criteria.narrative に 1 行で入るので、改行を許すと偽の見出しや空行を作れてしまう。
  * 前後の空白は取り除かず、書かれたとおりに扱う。
  *
- * 先頭の空白、最初の空白でない文字、残り、の 3 つに分けて読む。最初の空白でない文字の位置が
- * 1 つに決まるので、合わない値でも、後戻りは値の長さに比例する回数で終わる。
- * 「空白でない文字」をどこに当ててもよい書き方（`^[^…]*[^\s…][^…]*$`）は、後戻りが長さの 2 乗に
+ * 先頭の見えない文字、最初の見える文字、残り、の 3 つに分けて読む。先頭の 2 つの選択肢
+ * （空白と INVISIBLE）と見える文字は重ならないので、最初の見える文字の位置が 1 つに決まり、
+ * 合わない値でも、後戻りは値の長さに比例する回数で終わる。
+ * 「見える文字」をどこに当ててもよい書き方（`^[^…]*[^\s…][^…]*$`）は、後戻りが長さの 2 乗に
  * なり、長い値で検証を止められる。
  *
  * JSON Schema の `pattern` にもそのまま出す。検証ツールによって u フラグを付けるもの（Ajv）と
@@ -40,10 +57,12 @@ const SURROGATE_PAIR = "[\\ud800-\\udbff][\\udc00-\\udfff]";
  * u フラグが無いと 2 つのサロゲートの組として SURROGATE_PAIR に合う。
  * 対になっていないサロゲートは、どちらでも合わない。
  */
-const TEXT_CHAR = `(?:[^${LINE_BREAK_OR_CONTROL}${SURROGATE}]|${SURROGATE_PAIR})`;
-const NON_SPACE_TEXT_CHAR = `(?:[^\\s${LINE_BREAK_OR_CONTROL}${SURROGATE}]|${SURROGATE_PAIR})`;
+const NOT_IN_TEXT = `${LINE_BREAK_OR_CONTROL}${BIDI_EMBEDDING_OR_ISOLATE}`;
+const LEADING_INVISIBLE_CHAR = `(?:[^\\S${LINE_BREAK_OR_CONTROL}]|[${INVISIBLE}])`;
+const VISIBLE_TEXT_CHAR = `(?:[^\\s${NOT_IN_TEXT}${SURROGATE}${INVISIBLE}]|${SURROGATE_PAIR})`;
+const TEXT_CHAR = `(?:[^${NOT_IN_TEXT}${SURROGATE}]|${SURROGATE_PAIR})`;
 export const TEXT_VALUE_PATTERN = new RegExp(
-  `^[^\\S${LINE_BREAK_OR_CONTROL}]*${NON_SPACE_TEXT_CHAR}${TEXT_CHAR}*$`,
+  `^${LEADING_INVISIBLE_CHAR}*${VISIBLE_TEXT_CHAR}${TEXT_CHAR}*$`,
 );
 
 /**
@@ -54,10 +73,10 @@ export const TextValue = z
   .string()
   .regex(
     TEXT_VALUE_PATTERN,
-    "改行と制御文字、対になっていないサロゲートを含めず、空白だけにしないでください",
+    "改行と制御文字、文字の向きを変える制御、対になっていないサロゲートを含めず、空白や見えない文字だけにしないでください",
   )
   .describe(
-    "改行と制御文字、対になっていないサロゲートを含まず、空白でない文字を 1 つ以上含む文字列",
+    "改行と制御文字、値の後ろまで効く文字の向きの制御、対になっていないサロゲートを含まず、空白でも見えない文字でもない文字を 1 つ以上含む文字列",
   );
 
 /**
