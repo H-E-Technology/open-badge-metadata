@@ -7,8 +7,11 @@ import { defineProfile, type ProfileMetadata } from "../profile.ts";
  *
  * ⚠️ 項目は未確定。大学・企業研修の修了証によく載るものを入れている。
  *    実際に発行している修了証と突き合わせるか、外すかは未決（docs/open-questions.md）。
+ *
+ * 項目名の打ち間違いを見逃さないよう、決まりに無い項目は通さない（strictObject）。
+ * 配信する JSON Schema の additionalProperties: false と同じ結果になる。
  */
-export const CompletionCertificateMetadata = z.object({
+export const CompletionCertificateMetadata = z.strictObject({
   /** 証明書番号（発行者内で一意） */
   certificateNumber: z.string().min(1),
   /** 講座・プログラムの名称 */
@@ -17,7 +20,7 @@ export const CompletionCertificateMetadata = z.object({
   provider: Organization,
   /** 受講期間 */
   period: z
-    .object({
+    .strictObject({
       startDate: IsoDate,
       endDate: IsoDate,
     })
