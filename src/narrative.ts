@@ -87,6 +87,26 @@ const both = ([ja, en]: Label): string => `${ja}（${en}）`;
  */
 const primaryLanguage = (tag: string): string => (tag.split("-")[0] ?? "").toLowerCase();
 
+/**
+ * 授業言語の名前（docs/storage-rule.md の 6 章）。言語の部分で LANGUAGE_LABEL を引き、無ければタグのまま書く。
+ * 言語の部分が同じタグが 2 つ以上あるとき（"ja" と "ja-JP"、"zh-Hans" と "zh-Hant" など）は、
+ * 同じ名前が並ばないよう、それぞれ英語の名前の後に言語タグを書かれたとおりに添える。
+ * 例: 日本語（Japanese, ja）、日本語（Japanese, ja-JP）
+ */
+function languageNames(tags: readonly string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const tag of tags) {
+    const language = primaryLanguage(tag);
+    counts.set(language, (counts.get(language) ?? 0) + 1);
+  }
+  return tags.map((tag) => {
+    const language = primaryLanguage(tag);
+    const label = LANGUAGE_LABEL[language];
+    if (label === undefined) return tag;
+    return (counts.get(language) ?? 0) > 1 ? `${label[0]}（${label[1]}, ${tag}）` : both(label);
+  });
+}
+
 /** 日本語、英語、ほかの言語の順に並べたときの順位。言語の部分で判定する */
 function languageRank(tag: string): number {
   const language = primaryLanguage(tag);
@@ -218,12 +238,7 @@ export function toCriteriaNarrative(d: MicroCredentialDescriptors): string {
       d.languages === undefined
         ? []
         : [
-            d.languages
-              .map((tag) => {
-                const label = LANGUAGE_LABEL[primaryLanguage(tag)];
-                return label === undefined ? tag : both(label);
-              })
-              .join("、"),
+            languageNames(d.languages).join("、"),
           ],
     ],
     [NARRATIVE_HEADINGS.participation, participationLines(d.participation)],
