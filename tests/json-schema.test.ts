@@ -91,12 +91,12 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
   ["省略できるテキストでも、言語が 1 つも無い", (d) => (d.certification = {}), false],
   [
     'kind が "none" の認定を、ほかの認定と並べる',
-    (d) => (d.recognitions = [{ kind: "none" }, { kind: "credit", amount: 2 }]),
+    (d) => (d.recognitions = [{ kind: "none" }, { kind: "credit", scheme: "UCTS", amount: 2 }]),
     false,
   ],
   [
     'kind が "none" の認定を、ほかの認定の後に並べる',
-    (d) => (d.recognitions = [{ kind: "credit", amount: 2 }, { kind: "none" }]),
+    (d) => (d.recognitions = [{ kind: "credit", scheme: "UCTS", amount: 2 }, { kind: "none" }]),
     false,
   ],
   [
@@ -121,6 +121,20 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
     true,
   ],
   ["認定が空", (d) => (d.recognitions = []), false],
+  [
+    "認定に数値（amount）だけを書き、制度名（scheme）が無い",
+    (d) => (d.recognitions = [{ kind: "credit", amount: 2 }]),
+    false,
+  ],
+  [
+    "2 件目の認定に、制度名の無い数値",
+    (d) =>
+      (d.recognitions = [
+        { kind: "credit", scheme: "UCTS", amount: 2 },
+        { kind: "continuingEducation", amount: 15, description: { ja: "PDU" } },
+      ]),
+    false,
+  ],
   [
     "学修成果の alignment の type に Alignment が無い",
     (d) =>

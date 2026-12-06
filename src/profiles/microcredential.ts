@@ -180,13 +180,21 @@ export const MicroCredentialDescriptors = z.strictObject({
   /** 単位／その他の認定（必須）。単位もポイントも出ない講座は kind: "none" を 1 件だけ入れる */
   recognitions: z
     .array(
-      z.strictObject({
-        kind: RecognitionKind,
-        /** 単位やポイントの制度名。語彙は未決 */
-        scheme: TextValue.optional(),
-        amount: Quantity.positive().optional(),
-        description: LocalizedText.optional(),
-      }),
+      z
+        .strictObject({
+          kind: RecognitionKind,
+          /** 単位やポイントの制度名。語彙は未決。amount を書くときは必須 */
+          scheme: TextValue.optional(),
+          amount: Quantity.positive().optional(),
+          description: LocalizedText.optional(),
+        })
+        // 制度名の無い数値は、文章で何の数か分からない（docs/storage-rule.md の 4 章）
+        .refine((r) => r.amount === undefined || r.scheme !== undefined, {
+          message: "amount を書くときは、制度名（scheme）も書いてください",
+          path: ["scheme"],
+        })
+        // refine は JSON Schema に出ないので、同じ決まりを JSON Schema の書き方で足す
+        .meta({ dependentRequired: { amount: ["scheme"] } }),
     )
     .min(1)
     .refine((items) => !items.some((r) => r.kind === "none") || items.length === 1, {
