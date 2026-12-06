@@ -225,6 +225,44 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
     true,
   ],
   ["テキストの前後に空白", (d) => (d.certification = { ja: " 修了証 " }), true],
+  ["テキストがゼロ幅スペース（U+200B）だけ", (d) => (d.certification = { ja: "\u200b" }), false],
+  ["テキストが単語結合子（U+2060）だけ", (d) => (d.certification = { ja: "\u2060" }), false],
+  [
+    "レベルの値がハングルの埋め字（U+3164）だけ",
+    (d) => (d.levels = [{ framework: "EQF", value: "\u3164" }]),
+    false,
+  ],
+  [
+    "テキストが空白と幅の無い文字と向きの印だけ",
+    (d) => (d.certification = { ja: " \u200b\u3000\u200f\ufeff\u00ad" }),
+    false,
+  ],
+  [
+    "レベルの枠組みの名前に、向きを上書きする制御（U+202E）",
+    (d) => (d.levels = [{ framework: "\u202e士学", value: "6" }]),
+    false,
+  ],
+  [
+    "テキストに、向きを埋め込む制御（U+202B）",
+    (d) => (d.certification = { ja: "修了証\u202b" }),
+    false,
+  ],
+  [
+    "テキストに、向きを分離する制御（U+2066〜U+2069）",
+    (d) => (d.certification = { ja: "\u2067修了証\u2069" }),
+    false,
+  ],
+  [
+    "テキストの途中に、幅の無い文字と ZWJ の絵文字",
+    (d) => (d.certification = { ja: "修了\u200b証 👩\u200d🎓" }),
+    true,
+  ],
+  [
+    "テキストに、アラビア文字と向きの印（U+200F）",
+    (d) => (d.certification = { ar: "\u0634\u0647\u0627\u062f\u0629\u200f 2" }),
+    true,
+  ],
+  ["テキストの先頭に、幅の無い文字", (d) => (d.certification = { ja: "\u200b修了証" }), true],
   [
     "テキストに Markdown と HTML の記号",
     (d) => (d.certification = { ja: "# 修了証 *x* <b>y</b> [z](https://e.org)" }),
@@ -856,10 +894,15 @@ const seededRandom = (seed: number) => (n: number): number => {
 };
 
 describe("テキストの値の pattern", () => {
-  /** 改行と制御文字（docs/storage-rule.md の 4 章） */
-  const notInText = "\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029";
-  /** 決まりをそのまま書いた形。「空白でない文字」をどこに当ててもよいので、後戻りが長さの 2 乗になる */
-  const straightforward = new RegExp(`^[^${notInText}]*[^\\s${notInText}][^${notInText}]*$`);
+  /** 改行と制御文字、値の後ろまで効く文字の向きの制御（docs/storage-rule.md の 4 章） */
+  const notInText = "\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069";
+  /** 何も見えない文字（docs/storage-rule.md の 4 章） */
+  const invisible =
+    "\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u2064\\u3164\\ufe00-\\ufe0f\\uffa0";
+  /** 決まりをそのまま書いた形。「見える文字」をどこに当ててもよいので、後戻りが長さの 2 乗になる */
+  const straightforward = new RegExp(
+    `^[^${notInText}]*[^\\s${notInText}${invisible}][^${notInText}]*$`,
+  );
   /** 対になっていないサロゲートを含む（u フラグがあると、対になったサロゲートは 1 文字になり \p{Cs} に合わない） */
   const hasLoneSurrogate = (v: string): boolean => /\p{Cs}/u.test(v);
 
@@ -882,6 +925,15 @@ describe("テキストの値の pattern", () => {
       "\u007f",
       "\u0085",
       "\u009f",
+      "\u200b",
+      "\u200d",
+      "\u200f",
+      "\u3164",
+      "\u00ad",
+      "\u202a",
+      "\u202e",
+      "\u2066",
+      "\u2069",
       "例",
       "😀",
       "\ud83d",
@@ -922,6 +974,9 @@ describe("テキストの値の pattern", () => {
       ["空白と空白でない文字の後に制御文字", `${" ".repeat(n / 2)}${"a".repeat(n / 2)}\u0000`],
       ["全角の空白だけ", "\u3000".repeat(n)],
       ["絵文字の後に、対になっていないサロゲート", `${"😀".repeat(n / 2)}\ud800`],
+      ["幅の無い文字だけ", "\u200b".repeat(n)],
+      ["空白と幅の無い文字が交互に並ぶだけ", " \u200b".repeat(n / 2)],
+      ["見える文字の後に、向きを上書きする制御", `${"a".repeat(n)}\u202e`],
     ];
     /** 決まりをそのまま書いた形では、10 万文字で数十秒かかる */
     const limitMs = 1000;
