@@ -25,6 +25,19 @@ import { defineProfile, type ProfileMetadata } from "../profile.ts";
 /** 型を示す値。JSON-LD のコンテキストで、この中の項目名を定義する手がかりになる */
 export const DESCRIPTORS_TYPE = "MicroCredentialDescriptors";
 
+/**
+ * type の配列。決まった値 1 つだけを、1 回以上書く（["Alignment"] など）。
+ * ほかの値（"Other" など）は、JSON-LD のコンテキストに定義が無いと、署名の前処理
+ * （JSON-LD としての処理）で失敗するか、処理系によっては相対 IRI として扱われ、
+ * 発行した側の意図と違う型になる。そのため、ほかの値は並べられない。
+ * JSON Schema では items の const と minItems で同じ決まりを確かめる。
+ */
+function typeOf<const T extends string>(value: T) {
+  return z
+    .array(z.literal(value, { error: `type には ${value} だけを書いてください` }))
+    .min(1, { error: `type に ${value} を書いてください` });
+}
+
 /*
  * refine で書いた決まりは z.toJSONSchema() の出力に入らない。
  * 配信する JSON Schema が validateMetadata() / validateBadge() と同じ結果になるよう、
@@ -38,10 +51,7 @@ export const DESCRIPTORS_TYPE = "MicroCredentialDescriptors";
  * 学修成果の alignment と、バッジ本体の achievement.alignment の両方に使う。
  */
 export const Alignment = z.strictObject({
-  type: z
-    .array(z.string())
-    .refine((t) => t.includes("Alignment"), { message: "type に Alignment を含めてください" })
-    .meta({ contains: { const: "Alignment" } }),
+  type: typeOf("Alignment"),
   targetName: TextValue,
   targetUrl: HttpUrl,
   targetCode: TextValue.optional(),
@@ -90,12 +100,7 @@ const NONE_RECOGNITION = {
  * 選択の配列は、値が無ければ項目ごと省く。空の配列は通さない。
  */
 export const MicroCredentialDescriptors = z.strictObject({
-  type: z
-    .array(z.string())
-    .refine((t) => t.includes(DESCRIPTORS_TYPE), {
-      message: `type に ${DESCRIPTORS_TYPE} を含めてください`,
-    })
-    .meta({ contains: { const: DESCRIPTORS_TYPE } }),
+  type: typeOf(DESCRIPTORS_TYPE),
 
   /** 学修成果（必須） */
   learningOutcomes: z
