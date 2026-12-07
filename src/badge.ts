@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { toCriteriaNarrative } from "./narrative.ts";
+import { ISO_DATE_TIME_OFFSET_PATTERN, WHITESPACE_CHARS } from "./pattern.ts";
 import type { ValidationResult } from "./profile.ts";
 import { Alignment, MicroCredentialDescriptors } from "./profiles/microcredential.ts";
 import {
@@ -27,22 +28,25 @@ import {
 /**
  * 空白でない文字を 1 つ以上含む文字列（発行機関の名前、名称、内容）。
  * 改行は使える（内容は複数行になりうる）。値は書き換えずに判定する。
+ * 空白は ECMAScript の `\s` の文字。JSON Schema の pattern に出すので、`\S` は使わずに文字を並べる（src/pattern.ts）。
  */
 const NonBlankString = z
   .string()
-  .regex(/\S/, "空白だけにしないでください")
+  .regex(new RegExp(`[^${WHITESPACE_CHARS}]`), "空白だけにしないでください")
   .describe("空白でない文字を 1 つ以上含む文字列");
 
 /**
  * OB 3.0 本体の DateTimeZ（タイムゾーン付きの日時。例: 2025-04-01T00:00:00Z、2025-04-01T09:00:00+09:00）。
  * 秒まで書き、タイムゾーンは Z か ±hh:mm で書く。T と Z は大文字。
  * JSON Schema には format: date-time と、format を確かめない検証ツールのための pattern が出る。
+ * pattern は、zod が出すもの（`\d` と `$` を使う）ではなく、どの正規表現でも同じに読める形にする（src/pattern.ts）。
  */
 const DateTimeZ = z.iso
   .datetime({
     offset: true,
     error: "タイムゾーン付きの日時（例: 2025-04-01T00:00:00Z）で書いてください",
   })
+  .meta({ pattern: ISO_DATE_TIME_OFFSET_PATTERN })
   .describe("タイムゾーン付きの日時（OB 3.0 の DateTimeZ）");
 
 const CredentialSchemaEntry = z.looseObject({
