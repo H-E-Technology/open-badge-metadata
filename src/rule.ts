@@ -1,3 +1,5 @@
+import { PATTERN_END } from "./pattern.ts";
+
 /**
  * 格納ルール（docs/storage-rule.md）が使う URL と決まった値。
  */
@@ -29,9 +31,10 @@ export const VC_CONTEXT_URL = "https://www.w3.org/ns/credentials/v2";
 /** Open Badges 3.0 のコンテキスト。@context の 2 番目 */
 export const OB_CONTEXT_URL = "https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.3.json";
 
-/** Open Badges 3.0 のコンテキストとして受け付ける URL（3.0.x） */
-export const OB_CONTEXT_URL_PATTERN =
-  /^https:\/\/purl\.imsglobal\.org\/spec\/ob\/v3p0\/context-3\.0\.\d+\.json$/;
+/** Open Badges 3.0 のコンテキストとして受け付ける URL（3.0.x）。JSON Schema の pattern に出す（src/pattern.ts） */
+export const OB_CONTEXT_URL_PATTERN = new RegExp(
+  `^https:\\/\\/purl\\.imsglobal\\.org\\/spec\\/ob\\/v3p0\\/context-3\\.0\\.[0-9]+\\.json${PATTERN_END}`,
+);
 
 /**
  * Open Badges 3.0 の拡張用コンテキスト。credentialSchema の type

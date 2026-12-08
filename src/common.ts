@@ -1,11 +1,15 @@
 import { z } from "zod";
+import { ISO_DATE_PATTERN, PATTERN_END, SPACE_CHARS } from "./pattern.ts";
 
 /** 複数のプロファイルで使う部品 */
 
 /** BCP 47 の言語タグ（"ja", "en", "zh-Hant" など） */
 export const LanguageTag = z
   .string()
-  .regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/, "BCP 47 の言語タグで書いてください")
+  .regex(
+    new RegExp(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*${PATTERN_END}`),
+    "BCP 47 の言語タグで書いてください",
+  )
   .describe("BCP 47 の言語タグ");
 
 /** 大文字小文字を無視して同じになる値が 2 つ以上あるか。言語タグは大文字小文字を区別しない（BCP 47） */
@@ -30,8 +34,7 @@ const BIDI_EMBEDDING_OR_ISOLATE = "\\u202a-\\u202e\\u2066-\\u2069";
 /**
  * 表示すると何も見えない文字（幅の無い文字、向きの印、異体字セレクタ、空白に見えるハングルの埋め字など）。
  * 文の中では使える（絵文字の U+200D、アラビア語の向きの印 U+200E・U+200F・U+061C など）が、
- * 見える文字には数えない。ECMAScript の `\s` に入る U+FEFF はここに入れない
- * （先頭の空白の選択肢が重なり、後戻りが増えるため）。
+ * 見える文字には数えない。U+FEFF は空白（SPACE_CHARS）として扱う。
  */
 const INVISIBLE =
   "\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u2064\\u3164\\ufe00-\\ufe0f\\uffa0";
@@ -45,24 +48,25 @@ const INVISIBLE =
  * 値は criteria.narrative に 1 行で入るので、改行を許すと偽の見出しや空行を作れてしまう。
  * 前後の空白は取り除かず、書かれたとおりに扱う。
  *
- * 先頭の見えない文字、最初の見える文字、残り、の 3 つに分けて読む。先頭の 2 つの選択肢
- * （空白と INVISIBLE）と見える文字は重ならないので、最初の見える文字の位置が 1 つに決まり、
+ * 先頭の見えない文字、最初の見える文字、残り、の 3 つに分けて読む。先頭の文字（空白と INVISIBLE）と
+ * 見える文字は重ならないので、最初の見える文字の位置が 1 つに決まり、
  * 合わない値でも、後戻りは値の長さに比例する回数で終わる。
  * 「見える文字」をどこに当ててもよい書き方（`^[^…]*[^\s…][^…]*$`）は、後戻りが長さの 2 乗に
  * なり、長い値で検証を止められる。
  *
  * JSON Schema の `pattern` にもそのまま出す。検証ツールによって u フラグを付けるもの（Ajv）と
- * 付けないものがあるので、どちらでも同じ結果になる書き方にしている。
+ * 付けないものがあるので、どちらでも同じ結果になる書き方にしている。Python の re でも同じ結果になるよう、
+ * `\s` や `$` を使わない（src/pattern.ts）。
  * u フラグがあると U+10000 以上の文字は 1 文字として `[^…]` に合い、
  * u フラグが無いと 2 つのサロゲートの組として SURROGATE_PAIR に合う。
  * 対になっていないサロゲートは、どちらでも合わない。
  */
 const NOT_IN_TEXT = `${LINE_BREAK_OR_CONTROL}${BIDI_EMBEDDING_OR_ISOLATE}`;
-const LEADING_INVISIBLE_CHAR = `(?:[^\\S${LINE_BREAK_OR_CONTROL}]|[${INVISIBLE}])`;
-const VISIBLE_TEXT_CHAR = `(?:[^\\s${NOT_IN_TEXT}${SURROGATE}${INVISIBLE}]|${SURROGATE_PAIR})`;
+const LEADING_INVISIBLE_CHAR = `[${SPACE_CHARS}${INVISIBLE}]`;
+const VISIBLE_TEXT_CHAR = `(?:[^${NOT_IN_TEXT}${SURROGATE}${SPACE_CHARS}${INVISIBLE}]|${SURROGATE_PAIR})`;
 const TEXT_CHAR = `(?:[^${NOT_IN_TEXT}${SURROGATE}]|${SURROGATE_PAIR})`;
 export const TEXT_VALUE_PATTERN = new RegExp(
-  `^${LEADING_INVISIBLE_CHAR}*${VISIBLE_TEXT_CHAR}${TEXT_CHAR}*$`,
+  `^${LEADING_INVISIBLE_CHAR}*${VISIBLE_TEXT_CHAR}${TEXT_CHAR}*${PATTERN_END}`,
 );
 
 /**
@@ -99,17 +103,21 @@ export type LocalizedText = z.infer<typeof LocalizedText>;
 /** ISO 3166-1 alpha-2 の国コード（"JP" など） */
 export const CountryCode = z
   .string()
-  .regex(/^[A-Z]{2}$/, "ISO 3166-1 alpha-2 の大文字 2 文字で書いてください")
+  .regex(new RegExp(`^[A-Z]{2}${PATTERN_END}`), "ISO 3166-1 alpha-2 の大文字 2 文字で書いてください")
   .describe("ISO 3166-1 alpha-2 の国コード");
 
 /** 日付（YYYY-MM-DD） */
-export const IsoDate = z.iso.date().describe("YYYY-MM-DD 形式の日付");
+export const IsoDate = z.iso
+  .date()
+  // zod が JSON Schema に出す pattern は `\d` と `$` を使うので、どの正規表現でも同じに読める形に差し替える
+  .meta({ pattern: ISO_DATE_PATTERN })
+  .describe("YYYY-MM-DD 形式の日付");
 
 /*
  * RFC 3986 の URI の部品（docs/storage-rule.md の 4 章）。
  * 使える文字は ASCII の英数字と `-._~!$&'()*+,;=:@/?#[]` と `%XX`（XX は 16 進数）だけで、
  * 空白、制御文字、ASCII でない文字、`<`、`>`、`\`、`"`、`{`、`}`、`|`、`^`、`` ` `` は `%XX` で書く。
- * JSON Schema の `pattern` にもそのまま出すので、フラグ（i など）は使わない。
+ * JSON Schema の `pattern` にもそのまま出すので、フラグ（i など）と `$` は使わない（src/pattern.ts）。
  */
 const PCT_ENCODED = "%[0-9A-Fa-f]{2}";
 /** unreserved と sub-delims（RFC 3986 の 2.2 と 2.3） */
@@ -151,7 +159,7 @@ const USERINFO = `(?:[${UNRESERVED_SUB_DELIMS}:]|${PCT_ENCODED})*@`;
  * JSON Schema の `format: "uri"`（RFC 3986）で落ちる値は、この形にも合わない。
  */
 export const HTTP_URL_PATTERN = new RegExp(
-  `^https?://(?:${USERINFO})?(?:${IP_LITERAL}|${REG_NAME})(?::[0-9]*)?(?:/${PCHAR}*)*${QUERY_AND_FRAGMENT}$`,
+  `^https?://(?:${USERINFO})?(?:${IP_LITERAL}|${REG_NAME})(?::[0-9]*)?(?:/${PCHAR}*)*${QUERY_AND_FRAGMENT}${PATTERN_END}`,
 );
 
 /**
@@ -178,7 +186,7 @@ export const HttpUrl = z
  * 使える文字は HTTP_URL_PATTERN と同じ。
  */
 export const ORGANIZATION_ID_PATTERN = new RegExp(
-  `${HTTP_URL_PATTERN.source}|^(?:did:[a-z0-9]+:|urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:)(?:${PCHAR}|/)+${QUERY_AND_FRAGMENT}$`,
+  `${HTTP_URL_PATTERN.source}|^(?:did:[a-z0-9]+:|urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:)(?:${PCHAR}|/)+${QUERY_AND_FRAGMENT}${PATTERN_END}`,
 );
 
 /**
