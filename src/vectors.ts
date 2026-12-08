@@ -259,6 +259,65 @@ const escaping: NarrativeTestVector = {
 };
 
 /**
+ * 先頭と末尾に空白のある値。値の先頭と末尾に続く空白（4 章の空白。全角の空白などを含む）は、
+ * 1 文字ずつ 10 進の文字参照（U+0020 は `&#32;`、U+3000 は `&#12288;`、U+00A0 は `&#160;`）にする。
+ * 箇条書きの中身がコードブロックにならず、表示で空白が消えない。値の中ほどの空白はそのまま書く
+ * （docs/storage-rule.md の 6 章）。
+ */
+const edgeSpaces: NarrativeTestVector = {
+  name: "先頭と末尾に空白のある値",
+  descriptors: {
+    type: ["MicroCredentialDescriptors"],
+    learningOutcomes: [
+      { description: { ja: "    統計手法を適用する" } },
+      { description: { ja: "データを集計する  ", en: " Aggregate data" } },
+    ],
+    participation: { mode: "online", description: { ja: "\u3000毎週 課題を提出する\u3000" } },
+    learnerEffort: { totalHours: 10 },
+    assessments: [{ method: "exam", description: { ja: "  筆記試験 " } }],
+    qualityAssurance: { internal: { name: { ja: "教務委員会による審査" } } },
+    levels: [{ framework: " EQF", value: "6  " }],
+    certification: { ja: "  修了証 (デジタル)  " },
+    recognitions: [{ kind: "credit", scheme: " UCTS ", amount: 2 }],
+    prerequisites: [
+      { description: { ja: "     統計学の基礎知識" }, url: "https://example.ac.jp/courses/stat-101" },
+    ],
+    stackableInto: [{ name: { ja: "\u00a0データ サイエンス \u00a0" } }],
+  },
+  narrative: `学修成果 (Learning Outcomes):
+- &#32;&#32;&#32;&#32;統計手法を適用する
+- データを集計する&#32;&#32;（&#32;Aggregate data）
+
+授業の方法 (Form of participation):
+オンライン（Online）
+&#12288;毎週 課題を提出する&#12288;
+
+学習量（総学習時間） (Learner effort):
+10 時間（10 hours）
+
+評価の方法 (Type of assessment):
+- 試験（Exam）: &#32;&#32;筆記試験&#32;
+
+質保証 (Type of quality assurance):
+- 内部質保証（Internal）: 教務委員会による審査
+
+レベル (Level):
+- &#32;EQF: 6&#32;&#32;
+
+証明書 (Certification):
+&#32;&#32;修了証 \\(デジタル\\)&#32;&#32;
+
+単位/その他認定 (Credit/Other recognition):
+- 単位（Credit）: &#32;UCTS&#32; 2
+
+(受講)前提条件 (Prerequisites needed to enroll):
+- &#32;&#32;&#32;&#32;&#32;統計学の基礎知識 <https://example.ac.jp/courses/stat-101>
+
+積み上げ可能性 (Stackability):
+- &#160;データ サイエンス&#32;&#160;`,
+};
+
+/**
  * 地域や文字の付いた言語タグ。日本語か英語かは、言語の部分（最初の `-` の前、大文字小文字を無視）で
  * 判定する。同じ順位の中は言語タグの文字コードの順。授業言語の名前も言語の部分で引く
  * （docs/storage-rule.md の 6 章）。
@@ -442,6 +501,7 @@ export const narrativeTestVectors: readonly NarrativeTestVector[] = [
   minimal,
   full,
   escaping,
+  edgeSpaces,
   regionalTags,
   sameLanguageTags,
   numbers,
