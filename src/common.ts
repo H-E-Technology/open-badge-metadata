@@ -32,12 +32,15 @@ const SURROGATE_PAIR = "[\\ud800-\\udbff][\\udc00-\\udfff]";
 const BIDI_EMBEDDING_OR_ISOLATE = "\\u202a-\\u202e\\u2066-\\u2069";
 
 /**
- * 表示すると何も見えない文字（幅の無い文字、向きの印、異体字セレクタ、空白に見えるハングルの埋め字など）。
+ * 表示すると何も見えない文字（幅の無い文字、向きの印、異体字セレクタ、空白に見えるハングルの埋め字と点字の空白、
+ * 使われなくなった書式の制御、行間注釈の制御、未割り当ての Default_Ignorable_Code_Point など）。
+ * U+0000〜U+FFFF の Unicode の Default_Ignorable_Code_Point は、使えない向きの制御（BIDI_EMBEDDING_OR_ISOLATE）と
+ * 空白として扱う U+FEFF を除いて、すべてここに入る。
  * 文の中では使える（絵文字の U+200D、アラビア語の向きの印 U+200E・U+200F・U+061C など）が、
  * 見える文字には数えない。U+FEFF は空白（SPACE_CHARS）として扱う。
  */
 const INVISIBLE =
-  "\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u2064\\u3164\\ufe00-\\ufe0f\\uffa0";
+  "\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u2065\\u206a-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\uffa0\\ufff0-\\ufffb";
 
 /**
  * テキストの値に使える形（docs/storage-rule.md の 4 章）。
@@ -148,18 +151,18 @@ const IPV6_ADDRESS = [
 const IP_LITERAL = `\\[(?:${IPV6_ADDRESS})\\]`;
 /** ホスト名（reg-name）。IPv4 アドレスもこの形に入る。空のホストは使えない */
 const REG_NAME = `(?:[${UNRESERVED_SUB_DELIMS}]|${PCT_ENCODED})+`;
-/** `ユーザー情報@` */
-const USERINFO = `(?:[${UNRESERVED_SUB_DELIMS}:]|${PCT_ENCODED})*@`;
 
 /**
  * URL に使える形。スキームは http と https だけ（小文字）で、全体は RFC 3986 の URI の形にする。
  * ホストは空にできない。
+ * ユーザー情報（`https://ユーザー:パスワード@ホスト/`）は使えない。`https://信頼できる名前@別のホスト/` のように、
+ * 先頭の文字と違うホストに行くリンクを作れ、パスワードもバッジに残ってしまうため。
  * 空白、制御文字、`<`、`>`、`\` などは使えないので、criteria.narrative に `<URL>` の形で入れても
  * Markdown の中で URL が途中で切れない。
  * JSON Schema の `format: "uri"`（RFC 3986）で落ちる値は、この形にも合わない。
  */
 export const HTTP_URL_PATTERN = new RegExp(
-  `^https?://(?:${USERINFO})?(?:${IP_LITERAL}|${REG_NAME})(?::[0-9]*)?(?:/${PCHAR}*)*${QUERY_AND_FRAGMENT}${PATTERN_END}`,
+  `^https?://(?:${IP_LITERAL}|${REG_NAME})(?::[0-9]*)?(?:/${PCHAR}*)*${QUERY_AND_FRAGMENT}${PATTERN_END}`,
 );
 
 /**

@@ -242,6 +242,22 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
   ["テキストがゼロ幅スペース（U+200B）だけ", (d) => (d.certification = { ja: "\u200b" }), false],
   ["テキストが単語結合子（U+2060）だけ", (d) => (d.certification = { ja: "\u2060" }), false],
   [
+    "テキストが使われなくなった書式の制御（U+206A〜U+206F）だけ",
+    (d) => (d.certification = { ja: " \u206a\u206f\u206e " }),
+    false,
+  ],
+  ["テキストが点字の空白（U+2800）だけ", (d) => (d.certification = { ja: "\u2800" }), false],
+  [
+    "テキストが行間注釈の制御（U+FFF9〜U+FFFB）と未割り当ての U+2065・U+FFF0〜U+FFF8 だけ",
+    (d) => (d.certification = { ja: "\ufff9\ufffb\u2065\ufff0\ufff8" }),
+    false,
+  ],
+  [
+    "テキストの中に、点字の空白と使われなくなった書式の制御",
+    (d) => (d.certification = { ja: "修了\u2800証\u206a" }),
+    true,
+  ],
+  [
     "レベルの値がハングルの埋め字（U+3164）だけ",
     (d) => (d.levels = [{ framework: "EQF", value: "\u3164" }]),
     false,
@@ -320,7 +336,12 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
       ["http://example.org/skills/ds-1", true],
       ["https://example.org/skills/(v2)/%5Bds-1%5D?q=a&b=c#x", true],
       ["https://xn--r8jz45g.jp/%E3%83%91%E3%82%B9", true],
-      ["https://user:pass@example.org:8443/a;b=c/~d?e=f/g?h#i/j?k", true],
+      ["https://example.org:8443/a;b=c/~d@e?f=g/h?@i#j/k?@l", true],
+      ["https://user:pass@example.org:8443/a", false],
+      ["https://micro-credentials.jp@evil.example/x", false],
+      ["https://@example.org/", false],
+      ["http://user@192.0.2.1/", false],
+      ["https://user%40x@[2001:db8::1]/", false],
       ["https://[2001:db8::1]:8443/a", true],
       ["https://192.0.2.1/a", true],
       ["https://example.org/a\u0005b", false],
@@ -786,6 +807,9 @@ describe("ほかのプロファイルの JSON Schema", () => {
       ["did:example:ebfeb1f712ebc6f1c276e12ec21", true],
       ["did:web:example.ac.jp", true],
       ["urn:example:corporate-number:1234567890123", true],
+      ["https://example.ac.jp@evil.example/", false],
+      ["https://user:pass@example.ac.jp/", false],
+      ["did:web:example.ac.jp:user@host", true],
       ["javascript:alert(1)", false],
       ["data:text/html,x", false],
       ["ftp://example.org/x", false],
@@ -912,7 +936,7 @@ describe("テキストの値の pattern", () => {
   const notInText = "\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069";
   /** 何も見えない文字（docs/storage-rule.md の 4 章） */
   const invisible =
-    "\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u2064\\u3164\\ufe00-\\ufe0f\\uffa0";
+    "\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u2065\\u206a-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\uffa0\\ufff0-\\ufffb";
   /** 決まりをそのまま書いた形。「見える文字」をどこに当ててもよいので、後戻りが長さの 2 乗になる */
   const straightforward = new RegExp(
     `^[^${notInText}]*[^\\s${notInText}${invisible}][^${notInText}]*$`,
@@ -943,6 +967,9 @@ describe("テキストの値の pattern", () => {
       "\u200d",
       "\u200f",
       "\u3164",
+      "\u2800",
+      "\u206a",
+      "\ufffb",
       "\u00ad",
       "\u202a",
       "\u202e",
@@ -978,6 +1005,26 @@ describe("テキストの値の pattern", () => {
     const matched = values.filter((v) => TEXT_VALUE_PATTERN.test(v)).length;
     expect(matched).toBeGreaterThan(1000);
     expect(values.length - matched).toBeGreaterThan(2000);
+  });
+
+  it("U+0000〜U+FFFF の Default_Ignorable_Code_Point と空白の文字は、見える文字に数えない", () => {
+    const counted: string[] = [];
+    for (let code = 0; code <= 0xffff; code++) {
+      const c = String.fromCharCode(code);
+      if (!/^[\p{Default_Ignorable_Code_Point}\p{White_Space}]$/u.test(c)) continue;
+      for (const flags of ["", "u"]) {
+        if (new RegExp(TEXT_VALUE_PATTERN.source, flags).test(c)) counted.push(`U+${code.toString(16)}`);
+      }
+    }
+    expect(counted).toEqual([]);
+  });
+
+  it.each([
+    ["点字の空白", "\u2800"],
+    ["行間注釈の制御", "\ufff9\ufffa\ufffb"],
+  ])("%s（Default_Ignorable_Code_Point ではないが何も見えない文字）だけの値は合わない", (_, value) => {
+    expect(TEXT_VALUE_PATTERN.test(value)).toBe(false);
+    expect(TEXT_VALUE_PATTERN.test(`a${value}`)).toBe(true);
   });
 
   describe("長い値でも、判定がすぐ終わる", () => {

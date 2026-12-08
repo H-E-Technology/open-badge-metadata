@@ -56,7 +56,7 @@ const baseValues = [
   "a b",
   "https://a.example/x",
   "http://[::1]:8080/a?b=1#c",
-  "https://user@192.168.0.1/",
+  "https://192.168.0.1/a@b",
   "did:web:example.com",
   "urn:example:abc",
   "ja",
