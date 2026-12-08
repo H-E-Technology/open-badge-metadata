@@ -228,8 +228,31 @@ describe("escapeMarkdown", () => {
     );
   });
 
-  it("英数字、空白、ASCII でない文字はそのまま", () => {
+  it("英数字、値の中ほどの空白、ASCII でない文字はそのまま", () => {
     expect(escapeMarkdown("aZ 09　統計（Ｃ＋＋）・＃")).toBe("aZ 09　統計（Ｃ＋＋）・＃");
+  });
+
+  it("値の先頭と末尾に続く空白は、1 文字ずつ 10 進の文字参照にする", () => {
+    expect(escapeMarkdown("    統計")).toBe("&#32;&#32;&#32;&#32;統計");
+    expect(escapeMarkdown("統計  ")).toBe("統計&#32;&#32;");
+    expect(escapeMarkdown(" C++  入門 ")).toBe("&#32;C\\+\\+  入門&#32;");
+    expect(escapeMarkdown("　 統計 ﻿")).toBe("&#12288;&#160;統計&#8195;&#65279;");
+  });
+
+  it("4 章の空白でない文字（幅の無い文字など）で、先頭と末尾の空白の並びは終わる", () => {
+    expect(escapeMarkdown(" ​ 統計 ​ ")).toBe("&#32;​ 統計 ​&#32;");
+  });
+
+  it("空白だけの文字列は、すべて文字参照にする", () => {
+    expect(escapeMarkdown("  ")).toBe("&#32;&#32;");
+    expect(escapeMarkdown("")).toBe("");
+  });
+
+  it("中ほどに長い空白のある値でも、長さに比例する時間で終わる", () => {
+    const value = `a${" ".repeat(200_000)}b`;
+    const started = performance.now();
+    expect(escapeMarkdown(value)).toBe(value);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 
   it("見出し、箇条書き、HTML として読まれる形を崩す", () => {

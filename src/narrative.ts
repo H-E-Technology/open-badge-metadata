@@ -1,4 +1,5 @@
 import type { AssessmentMethod, LocalizedText, ParticipationMode } from "./common.ts";
+import { PATTERN_END, SPACE_CHARS } from "./pattern.ts";
 import type {
   MicroCredentialDescriptors,
   ParticipationTiming,
@@ -119,16 +120,41 @@ function languageRank(tag: string): number {
 const MARKDOWN_PUNCTUATION = /[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g;
 
 /**
+ * 値の先頭と末尾で文字参照にする空白（1 文字）。4 章の「空白」（SPACE_CHARS）と同じ文字。
+ * U+0020 のほか、段落の先頭と末尾で全角の空白なども取り除く Markdown の処理系（commonmark.js など）があるため、
+ * 全部を対象にする。
+ */
+const EDGE_SPACE = new RegExp(`^[${SPACE_CHARS}]${PATTERN_END}`);
+const isEdgeSpace = (c: string | undefined): boolean => c !== undefined && EDGE_SPACE.test(c);
+
+/** 文字を 10 進の文字参照にする。例: U+0020 → "&#32;"、U+3000（全角の空白） → "&#12288;" */
+const characterReference = (c: string): string => `&#${c.codePointAt(0) ?? 0};`;
+
+/**
  * テキストの値を、Markdown の中でそのままの文字として読まれるようにする（docs/storage-rule.md の 6 章）。
- * ASCII の記号すべての前に `\` を付ける（CommonMark のバックスラッシュエスケープ）。
- * 見出し（`#`）、箇条書き（`-`、`+`、`1.`）、強調（`*`、`_`）、リンク（`[`、`]`）、
- * HTML（`<`、`&`）などとして読まれない。
- * 例: "C++ <入門>" → "C\+\+ \<入門\>"
+ * - ASCII の記号すべての前に `\` を付ける（CommonMark のバックスラッシュエスケープ）。
+ *   見出し（`#`）、箇条書き（`-`、`+`、`1.`）、強調（`*`、`_`）、リンク（`[`、`]`）、
+ *   HTML（`<`、`&`）などとして読まれない。
+ * - 値の先頭と末尾に続く空白（EDGE_SPACE）は、1 文字ずつ 10 進の文字参照（`&#32;` など）にする。
+ *   行頭の空白が 4 つ以上あると箇条書きの中身がコードブロックになり、段落の先頭と末尾の空白は消えるため。
+ *   文字参照は、表示するときに元の空白に戻る。値の中ほどの空白はそのまま書く。
+ * 例: "C++ <入門>" → "C\+\+ \<入門\>"、"  統計 " → "&#32;&#32;統計&#32;"
  *
  * 値に改行が無いこと（TextValue）を前提にしている。
+ * 先頭と末尾の空白は正規表現（`\s+$` など）で探さない。空白が長く続く値で、判定が長さの 2 乗になるため。
  */
-export const escapeMarkdown = (text: string): string =>
-  text.replace(MARKDOWN_PUNCTUATION, "\\$&");
+export function escapeMarkdown(text: string): string {
+  const chars = [...text];
+  let start = 0;
+  while (start < chars.length && isEdgeSpace(chars[start])) start++;
+  let end = chars.length;
+  while (end > start && isEdgeSpace(chars[end - 1])) end--;
+  return (
+    chars.slice(0, start).map(characterReference).join("") +
+    chars.slice(start, end).join("").replace(MARKDOWN_PUNCTUATION, "\\$&") +
+    chars.slice(end).map(characterReference).join("")
+  );
+}
 
 /**
  * 多言語テキストを 1 つの文字列にする。
