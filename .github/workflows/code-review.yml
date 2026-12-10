@@ -1,0 +1,223 @@
+name: Claude Code Review
+
+# PR の差分を Claude Code の /code-review でレビューし、指摘を PR のインラインコメントに付ける。
+# ビルド・テスト・公開の流れ（ci.yml・pages.yml）には関わらない。
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # draft の PR はレビューしない（ready_for_review で動く）
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      # CLAUDE_CODE_OAUTH_TOKEN が渡らない実行では、以降のステップを飛ばしてジョブを成功で終える。
+      # 次の場合に渡らない:
+      # - リポジトリの Actions secrets にまだ登録していない
+      # - Dependabot が立てた PR（Actions の secrets ではなく Dependabot の secrets が渡る。
+      #   そちらにも同じ値を登録すればレビューする）
+      # - fork からの PR
+      # 値そのものはログに出さず、有無だけを見る
+      - name: トークンの有無を確かめる
+        id: token
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::CLAUDE_CODE_OAUTH_TOKEN がこの実行に渡っていないため、レビューを飛ばす"
+          fi
+
+      # 前のコミットの要約（「✅ 指摘なし」など）が、今のコミットのレビュー中・時間切れ・
+      # キャンセル・前段の失敗のあとまで残ると、最新のコミットもレビュー済みに見える。
+      # 既存の要約があれば最初に「レビュー中」に書き換える（無ければ作らない）。
+      # 失敗してもレビューは続ける
+      - name: 前回の要約を「レビュー中」に戻す
+        if: steps.token.outputs.present == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          marker='<!-- claude-code-review-summary -->'
+          comment_id=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
+            --jq "[.[] | select(.body | contains(\"$marker\")) | .id] | first // empty" \
+            | awk 'NR == 1 { print }')
+          if [ -n "$comment_id" ]; then
+            body=$(printf '%s\n%s\n%s\n' "$marker" \
+              "⏳ Claude Code Review: レビュー中（\`$HEAD_SHA\`）" \
+              "このままなら、レビューが終わらなかった（時間切れ・キャンセル・前段の失敗）。指摘が無いことは確かめられていない。")
+            gh api -X PATCH "repos/$REPO/issues/comments/$comment_id" -f body="$body" --silent
+            echo "既存の要約コメント($comment_id)を「レビュー中」に書き換えた。"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.present == 'true'
+      # レビュー中に pnpm と node を使えるようにする（版は ci.yml と同じ）。
+      # アクション本体は Bun で動くので、これは Claude が使う分
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.token.outputs.present == 'true'
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.token.outputs.present == 'true'
+        with:
+          node-version: "26"
+
+      - uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df # v1.0.294
+        id: review
+        if: steps.token.outputs.present == 'true'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # --comment が無いと指摘は Actions のログに出るだけで PR に投稿されない。
+          # 対象の PR 番号も渡す。渡さないと /code-review は手元の差分をレビューし、
+          # --comment を無視して指摘をログに出すだけになる
+          prompt: "/code-review --comment ${{ github.event.pull_request.number }}"
+          claude_args: "--max-turns 80 --allowedTools Read,Bash,WebSearch,mcp__github_inline_comment__create_inline_comment --disallowedTools Write,Edit"
+
+      # 指摘0件のときに何も投稿されないと、PR上で「レビューが動いて問題なし」だったのか
+      # 「動かなかった」のかを判別できない。結果の要約コメントを1件だけ置く
+      # （push のたびに増えないよう、既存コメントがあれば更新する）。
+      # レビューが失敗した回も、前のコミットの「✅ 指摘なし」が残らないよう ❌ に書き換える
+      # （キャンセル時と、前段の失敗でレビューが動かなかった時は書かない）
+      - name: レビュー結果をPRに要約
+        if: ${{ !cancelled() && steps.token.outputs.present == 'true' && (steps.review.outcome == 'success' || steps.review.outcome == 'failure') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          REVIEW_OUTCOME: ${{ steps.review.outcome }}
+          # レビューが実際に走ったかの判定に使う。action はワークフローファイルが
+          # default ブランチと一致しないとレビューを飛ばすが、その場合でも
+          # ステップ自体は成功する（conclusion が空のまま終わる）ため、
+          # outcome だけでは「レビュー済み」と区別できない
+          CONCLUSION: ${{ steps.review.outputs.conclusion }}
+          # アクションが書き出す実行結果（SDK の全メッセージの配列、claude-execution-output.json）。
+          # レビューが実質走ったかの判定に使う
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: |
+          set -euo pipefail
+          marker='<!-- claude-code-review-summary -->'
+
+          # api.github.com への一時的な接続失敗でジョブが落ちないよう、数回試す
+          gh_retry() {
+            local out i
+            for i in 1 2 3; do
+              if out=$(gh "$@"); then
+                printf '%s' "$out"
+                return 0
+              fi
+              echo "gh の呼び出しに失敗（${i}/3）。5秒後に再試行する" >&2
+              sleep 5
+            done
+            return 1
+          }
+
+          # 既存の要約コメント（あれば更新する）。--paginate はページごとに jq 結果を出すため、
+          # 先頭1行だけを取る（head だと SIGPIPE で pipefail に引っかかるので awk を使う）
+          comment_id=$(gh_retry api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
+            --jq "[.[] | select(.body | contains(\"$marker\")) | .id] | first // empty" \
+            | awk 'NR == 1 { print }')
+
+          # レビューが実質走ったか。/code-review は差分やファイルを Bash / Read で読むので、
+          # 実行結果の assistant メッセージに Bash / Read の tool_use が1件も無く、インラインコメントも
+          # 付けていなければ「レビューされていない」とみなす（Skill / Agent の呼び出しだけで終わった回も含む）。
+          # result の num_turns は正常な実行でも 0 になる（/code-review は別コンテキストで動く）ので
+          # 判定に使えない。
+          # 結果の文・メッセージ本文はログにも PR にも出さない（レビュー対象の内容が入りうる）。
+          # jq の stderr は捨てる（エラー文に値の一部が入るため）
+          hollow_reason=""
+          if [ "$REVIEW_OUTCOME" = "success" ] && [ "$CONCLUSION" = "success" ]; then
+            counts=""
+            if [ -z "${EXECUTION_FILE:-}" ] || [ ! -f "$EXECUTION_FILE" ]; then
+              hollow_reason="実行結果（claude-execution-output.json）が見つからない"
+            elif ! command -v jq >/dev/null 2>&1; then
+              hollow_reason="runner に jq が無く、実行結果を確かめられない"
+            else
+              counts=$(jq -r '
+                if type != "array" then error("not an array") else . end
+                | [.[] | objects | select(.type == "assistant")
+                    | .message.content[]? | objects | select(.type == "tool_use") | .name] as $names
+                | "\([$names[] | select(. == "Bash" or . == "Read")] | length) \([$names[] | select(. == "mcp__github_inline_comment__create_inline_comment")] | length)"
+              ' "$EXECUTION_FILE" 2>/dev/null) || counts=""
+              counts_re='^[0-9]+ [0-9]+$'
+              if ! [[ "$counts" =~ $counts_re ]]; then
+                hollow_reason="実行結果（claude-execution-output.json）を読めない（形式が想定と違う）"
+              else
+                read_calls=${counts% *}
+                comment_calls=${counts#* }
+                echo "Bash / Read の呼び出し ${read_calls} 件、インラインコメントの呼び出し ${comment_calls} 件"
+                if [ "$read_calls" -eq 0 ] && [ "$comment_calls" -eq 0 ]; then
+                  hollow_reason="Claude が差分を1度も読まずに終了した（Bash / Read の呼び出し 0 件）"
+                fi
+              fi
+            fi
+          fi
+
+          if [ "$REVIEW_OUTCOME" = "failure" ]; then
+            # ジョブはレビューのステップの失敗で既に失敗になっている。要約だけ書き換える
+            summary=$(printf '%s\n%s' \
+              "❌ Claude Code Review: 失敗（\`$HEAD_SHA\`）" \
+              "レビューのステップが失敗した（原因は Actions のログを参照。Claude の利用上限・認証失効・ターン数の上限など）。指摘が無いことは確かめられていない。")
+          elif [ -z "$CONCLUSION" ]; then
+            # レビューが走っていないので「指摘なし」とは書かない
+            summary=$(printf '%s\n%s' \
+              "⏭️ Claude Code Review: スキップされた（レビュー未実行 / \`$HEAD_SHA\`）" \
+              "ワークフローファイルを変更したPRでは、その内容が default ブランチに入るまでスキップされる。")
+          elif [ "$CONCLUSION" != "success" ]; then
+            # 通常このケースではステップ自体が失敗して上の分岐に入るが、念のため
+            summary="❌ Claude Code Review: 失敗（conclusion=$CONCLUSION / \`$HEAD_SHA\`）"
+          elif [ -n "$hollow_reason" ]; then
+            # 「指摘なし」とは書かない。要約を残したうえでジョブを失敗させる（下で exit 1）
+            summary=$(printf '%s\n%s' \
+              "❌ Claude Code Review: レビューが実行されなかった（\`$HEAD_SHA\`）" \
+              "${hollow_reason}。指摘が無いことは確かめられていない。空コミットの push か Actions の Re-run で再実行する。")
+          else
+            # 今回のレビューが付けたインラインコメント数。
+            # original_commit_id は「コメントが書かれた時点のコミット」で後から変わらないため
+            # （commit_id はコメントの追従で変わりうる）、head SHA と一致するものが今回の指摘にあたる。
+            # 人が同じコミットに付けたコメントは数えない（指摘は claude[bot] などの Bot が付ける）
+            findings=$(gh_retry api --paginate "repos/$REPO/pulls/$PR_NUMBER/comments" \
+              --jq "[.[] | select(.original_commit_id == \"$HEAD_SHA\" and .user.type == \"Bot\")] | length" \
+              | awk '{ s += $1 } END { print s + 0 }')
+
+            if [ "$findings" -eq 0 ]; then
+              summary="✅ Claude Code Review: 指摘なし（\`$HEAD_SHA\`）"
+            elif [ -n "$comment_id" ]; then
+              # 前回「指摘なし」を出したPRで今回は指摘が出たケース。古い内容を残さないよう上書きする
+              summary="⚠️ Claude Code Review: 指摘 $findings 件（インラインコメントを参照 / \`$HEAD_SHA\`）"
+            else
+              echo "指摘 $findings 件。インラインコメントのみで、要約コメントは作らない。"
+              exit 0
+            fi
+          fi
+          body=$(printf '%s\n%s\n' "$marker" "$summary")
+
+          if [ -n "$comment_id" ]; then
+            gh_retry api -X PATCH "repos/$REPO/issues/comments/$comment_id" -f body="$body" --silent
+            echo "既存の要約コメント($comment_id)を更新した。"
+          else
+            gh_retry api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -f body="$body" --silent
+            echo "要約コメントを新規作成した。"
+          fi
+
+          if [ -n "$hollow_reason" ]; then
+            echo "::error::レビューが実行されなかった: ${hollow_reason}"
+            exit 1
+          fi
