@@ -544,9 +544,29 @@ const badgeCases: [name: string, change: (b: Json) => void, valid: boolean][] = 
     false,
   ],
   [
-    "@context の 2 番目が OB 3.0.x のほかの版",
+    "@context の 2 番目が OB 3.0 の 3.0.0 の版（配信されていない）",
+    (b) => (b["@context"][1] = "https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.0.json"),
+    false,
+  ],
+  [
+    "@context の 2 番目が OB 3.0 の 3.0.1 の版（VC 2.0 と組むと JSON-LD の処理で失敗する）",
+    (b) => (b["@context"][1] = "https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.1.json"),
+    false,
+  ],
+  [
+    "@context の 2 番目が OB 3.0 の 3.0.2 の版（仕様が定める版ではない）",
     (b) => (b["@context"][1] = "https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.2.json"),
-    true,
+    false,
+  ],
+  [
+    "@context の 2 番目が OB 3.0 の 3.0.4 の版（配信されていない）",
+    (b) => (b["@context"][1] = "https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.4.json"),
+    false,
+  ],
+  [
+    "@context の 2 番目が版の無い OB 3.0 のコンテキスト",
+    (b) => (b["@context"][1] = "https://purl.imsglobal.org/spec/ob/v3p0/context.json"),
+    false,
   ],
   [
     "@context が VC 2.0 のコンテキストだけ",

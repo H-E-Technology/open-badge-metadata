@@ -8,7 +8,7 @@ import {
   CONTEXT_URL,
   CREDENTIAL_SCHEMA_URL,
   FRAMEWORK_URLS,
-  OB_CONTEXT_URL_PATTERN,
+  OB_CONTEXT_URLS,
   OB_EXTENSIONS_CONTEXT_URL,
   SCHEMA_VALIDATOR_TYPE,
   VC_CONTEXT_URL,
@@ -97,11 +97,11 @@ export const MicroCredentialBadge = z
         message: `@context の 1 番目は ${VC_CONTEXT_URL} にしてください`,
       });
     }
-    if (typeof contexts[1] !== "string" || !OB_CONTEXT_URL_PATTERN.test(contexts[1])) {
+    if (typeof contexts[1] !== "string" || !OB_CONTEXT_URLS.includes(contexts[1])) {
       ctx.addIssue({
         code: "custom",
         path: ["@context", 1],
-        message: "@context の 2 番目は Open Badges 3.0 のコンテキストにしてください",
+        message: `@context の 2 番目は Open Badges 3.0 のコンテキスト（${OB_CONTEXT_URLS.join("、")}）にしてください`,
       });
     }
     const rest = contexts.slice(2);
@@ -230,7 +230,7 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
         minItems: 2,
         items: [
           { const: VC_CONTEXT_URL },
-          { type: "string", pattern: OB_CONTEXT_URL_PATTERN.source },
+          { enum: [...OB_CONTEXT_URLS] },
         ],
         allOf: [containsValue(OB_EXTENSIONS_CONTEXT_URL), containsValue(CONTEXT_URL)],
       },

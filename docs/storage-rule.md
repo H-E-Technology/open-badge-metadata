@@ -97,7 +97,9 @@ OB 3.0 の仕様（付録 C.1）に従い、発行する側は次を入れる。
 - `credentialSchema` に、このルールの JSON Schema の URL を足す。`type` は、OB 3.0 の仕様が定める `1EdTechJsonSchemaValidator2019` にする。
 - `@context` に、OB 3.0 の拡張用コンテキスト `https://purl.imsglobal.org/spec/ob/v3p0/extensions.json` も足す。`1EdTechJsonSchemaValidator2019` という値はこのコンテキストで定義されていて、無いと署名の前処理（JSON-LD としての処理）で失敗する。
 
-`@context` の 1 番目は VC 2.0、2 番目は OB 3.0 のコンテキストにする。OB 3.0 の拡張用とこのルールのコンテキストは、3 番目以降のどこかに含める。2 つの順は問わず、間にほかのコンテキストがあってもよい。7 章の記載例は、VC 2.0、OB 3.0、OB 3.0 の拡張用、このルール、の順にしている。
+`@context` の 1 番目は VC 2.0（`https://www.w3.org/ns/credentials/v2`）、2 番目は OB 3.0 のコンテキスト（`https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.3.json`）にする。2 番目に書ける URL はこの 1 つだけで、OB 3.0 の仕様が定める版である。ほかの版は、`validateBadge()` も `schema.json` も落とす。`context-3.0.1.json` は VC 2.0 のコンテキストと組むと、`description` の protected term を定義し直すことになり、JSON-LD の処理で失敗する。`context-3.0.0.json` と `context-3.0.4.json` 以降は配信されていない。
+
+OB 3.0 の拡張用とこのルールのコンテキストは、3 番目以降のどこかに含める。2 つの順は問わず、間にほかのコンテキストがあってもよい。7 章の記載例は、VC 2.0、OB 3.0、OB 3.0 の拡張用、このルール、の順にしている。
 
 受け取る側は、`@context` にこのルールの URL があるかどうかで、構造化データを読めるバッジかを判断できる。版は URL に含める。
 

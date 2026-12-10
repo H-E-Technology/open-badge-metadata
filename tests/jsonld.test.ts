@@ -3,7 +3,14 @@ import { contexts as obContexts } from "@digitalcredentials/open-badges-context"
 import jsonld from "jsonld";
 import { describe, expect, it } from "vitest";
 import exampleBadge from "../examples/microcredential-badge.json" with { type: "json" };
-import { CONTEXT_URL, VOCAB_URL, jsonLdContext, narrativeTestVectors } from "../src/index.ts";
+import {
+  CONTEXT_URL,
+  OB_CONTEXT_URLS,
+  VOCAB_URL,
+  jsonLdContext,
+  narrativeTestVectors,
+  validateBadge,
+} from "../src/index.ts";
 
 /**
  * このルールのコンテキストを、本物の JSON-LD 処理系に通して確かめる。
@@ -219,6 +226,33 @@ describe("JSON-LD コンテキスト", () => {
       format: "application/n-quads",
     });
     expect(nquads).toContain(term("totalHours"));
+  });
+
+  const withObContext = (url: string): unknown => ({
+    ...exampleBadge,
+    "@context": [exampleBadge["@context"][0], url, ...exampleBadge["@context"].slice(2)],
+  });
+
+  it.each(OB_CONTEXT_URLS.map((url) => [url]))(
+    "@context の 2 番目に書ける %s で、記載例のバッジを展開・正規化できる",
+    async (url) => {
+      const badge = withObContext(url);
+      expect(validateBadge(badge).success).toBe(true);
+      const descriptors = await expandDescriptors(badge);
+      expect(descriptors["@type"]).toEqual([term("MicroCredentialDescriptors")]);
+      const nquads = await jsonld.canonize(badge, {
+        ...options,
+        algorithm: "RDFC-1.0",
+        format: "application/n-quads",
+      });
+      expect(nquads).toContain(term("totalHours"));
+    },
+  );
+
+  it("context-3.0.1.json は VC 2.0 のコンテキストと組むと展開できないので、validateBadge() でも落とす", async () => {
+    const badge = withObContext("https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.1.json");
+    await expect(jsonld.expand(badge, options)).rejects.toThrow(/protected term/);
+    expect(validateBadge(badge).success).toBe(false);
   });
 
   it("定義の無い項目名は、展開の段階で失敗する", async () => {
