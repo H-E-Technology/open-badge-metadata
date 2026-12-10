@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  AssessmentMethod,
   NARRATIVE_HEADINGS,
+  ParticipationMode,
+  ParticipationTiming,
+  RecognitionKind,
   escapeMarkdown,
   formatNumber,
   microCredentialProfile,
@@ -11,6 +15,7 @@ import {
   validateMetadata,
   type MicroCredentialDescriptors,
 } from "../src/index.ts";
+import { LANGUAGE_LABEL } from "../src/narrative.ts";
 import { minimalDescriptors, validDescriptors, validDescriptorsNarrative } from "./fixtures.ts";
 
 /** 文章から見出しの行だけを取り出す */
@@ -68,6 +73,59 @@ describe("toCriteriaNarrative", () => {
     for (const vector of narrativeTestVectors) valuePaths(vector.descriptors, "", used);
     const all = schemaPaths(toJsonSchema(microCredentialProfile) as Schema, "");
     expect(all.filter((path) => !used.has(path))).toEqual([]);
+  });
+
+  it("照合用データには、語彙のすべての値と、言語名の表のすべての言語が入っている", () => {
+    // 語彙に値を足すと、その値を使う照合用データが無い間はここで落ちる
+    const descriptors = narrativeTestVectors.map((v) => v.descriptors);
+    const missing = (all: readonly string[], used: Iterable<string>): string[] => {
+      const set = new Set(used);
+      return all.filter((value) => !set.has(value));
+    };
+    expect(
+      missing(
+        ParticipationMode.options,
+        descriptors.map((d) => d.participation.mode),
+      ),
+    ).toEqual([]);
+    expect(
+      missing(
+        ParticipationTiming.options,
+        descriptors.flatMap((d) => d.participation.timing ?? []),
+      ),
+    ).toEqual([]);
+    expect(
+      missing(
+        AssessmentMethod.options,
+        descriptors.flatMap((d) => d.assessments.map((a) => a.method)),
+      ),
+    ).toEqual([]);
+    expect(
+      missing(
+        RecognitionKind.options,
+        descriptors.flatMap((d) => d.recognitions.map((r) => r.kind)),
+      ),
+    ).toEqual([]);
+    // 言語名の表は、言語タグの言語の部分（最初の `-` の前、小文字）で引く
+    expect(
+      missing(
+        Object.keys(LANGUAGE_LABEL),
+        descriptors.flatMap((d) => (d.languages ?? []).map((tag) => tag.split("-")[0]?.toLowerCase() ?? "")),
+      ),
+    ).toEqual([]);
+  });
+
+  it("照合用データには、授業の方法のどの mode にも、timing のある形と無い形がある", () => {
+    const forms = new Set(
+      narrativeTestVectors.map(
+        ({ descriptors: { participation: p } }) => `${p.mode}/${p.timing === undefined ? "なし" : "あり"}`,
+      ),
+    );
+    expect(
+      ParticipationMode.options
+        .flatMap((mode) => [`${mode}/あり`, `${mode}/なし`])
+        .filter((form) => !forms.has(form)),
+    ).toEqual([]);
   });
 
   it("同じ入力からは同じ文章を作る", () => {
