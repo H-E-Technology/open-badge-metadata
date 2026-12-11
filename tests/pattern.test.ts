@@ -5,7 +5,6 @@ import {
   CountryCode,
   HTTP_URL_PATTERN,
   LanguageTag,
-  OB_CONTEXT_URL,
   ORGANIZATION_ID_PATTERN,
   TEXT_VALUE_PATTERN,
   profiles,
@@ -19,7 +18,6 @@ import {
   SPACE_CHARS,
   WHITESPACE_CHARS,
 } from "../src/pattern.ts";
-import { OB_CONTEXT_URL_PATTERN } from "../src/rule.ts";
 
 /*
  * 配信する JSON Schema（schema.json と dist/schemas/*.json）の pattern が、ECMAScript の正規表現
@@ -66,7 +64,6 @@ const baseValues = [
   "2024-02-29",
   "2025-04-01T00:00:00Z",
   "2025-04-01T09:00:00.5+09:00",
-  OB_CONTEXT_URL,
 ];
 
 /** 正規表現の読み方の違いが出る文字 */
@@ -123,8 +120,8 @@ if (python === undefined && process.env.CI) throw new Error("python3 が見つ�
 const show = (s: string) => JSON.stringify(s);
 
 describe("配信する JSON Schema の pattern", () => {
-  it("pattern を集められている（テキスト、URL、組織の識別子、言語タグ、国コード、日付、日時、名前、@context）", () => {
-    expect(patterns.length).toBeGreaterThanOrEqual(9);
+  it("pattern を集められている（テキスト、URL、組織の識別子、言語タグ、国コード、日付、日時、名前）", () => {
+    expect(patterns.length).toBeGreaterThanOrEqual(8);
   });
 
   it("どの pattern にも、合う値が当てる値の中にある", () => {
@@ -181,7 +178,6 @@ describe("配信する JSON Schema の pattern", () => {
         [ISO_DATE_PATTERN, toFullWidthDigits("2025-04-01")],
         [ISO_DATE_TIME_OFFSET_PATTERN, "2025-04-01T00:00:00Z\n"],
         [ISO_DATE_TIME_OFFSET_PATTERN, toFullWidthDigits("2025-04-01T00:00:00Z")],
-        [OB_CONTEXT_URL_PATTERN.source, `${OB_CONTEXT_URL}\n`],
         // 名前と内容（空白でない文字を 1 つ以上）
         [`[^${WHITESPACE_CHARS}]`, "\ufeff"],
         [`[^${WHITESPACE_CHARS}]`, "\u3000\n"],
