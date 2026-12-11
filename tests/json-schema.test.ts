@@ -4,6 +4,7 @@ import addFormats from "ajv-formats";
 import { describe, expect, it } from "vitest";
 import exampleBadge from "../examples/microcredential-badge.json" with { type: "json" };
 import {
+  ALIGNMENT_TARGET_TYPES,
   CONTEXT_URL,
   CREDENTIAL_SCHEMA_URL,
   HTTP_URL_PATTERN,
@@ -177,6 +178,46 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
       }),
     true,
   ],
+  ...[...ALIGNMENT_TARGET_TYPES, "ext:Level", "ext:skill.level-1_a"].map(
+    (targetType): (typeof descriptorCases)[number] => [
+      `学修成果の alignment の targetType が ${targetType}`,
+      (d) =>
+        (d.learningOutcomes[0].alignment = {
+          type: ["Alignment"],
+          targetName: "スキル標準",
+          targetUrl: "https://example.org/skills/1",
+          targetType,
+        }),
+      true,
+    ],
+  ),
+  // OB 3.0 の AlignmentTargetType に無い値。OB 3.0 本体の JSON Schema は構造化データの中を見ないので、ここで落とす
+  ...[
+    "foo",
+    "Competency",
+    "ceasn:competency",
+    "ext:",
+    "ext:a b",
+    "ext:a|b",
+    "ext:日本語",
+    "fooext:Level",
+    "Ext:Level",
+    "ext:Level\n",
+    "CTDL ",
+    "",
+  ].map(
+    (targetType): (typeof descriptorCases)[number] => [
+      `学修成果の alignment の targetType が ${JSON.stringify(targetType)}`,
+      (d) =>
+        (d.learningOutcomes[0].alignment = {
+          type: ["Alignment"],
+          targetName: "スキル標準",
+          targetUrl: "https://example.org/skills/1",
+          targetType,
+        }),
+      false,
+    ],
+  ),
   [
     "学修成果の alignment に決まりに無い項目",
     (d) =>
@@ -434,13 +475,25 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
   ],
 ];
 
-/** validateMetadata() では落とし、JSON Schema では確かめない書き換え */
-const zodOnlyCases: [name: string, change: (d: Json) => void][] = [
-  ["大文字小文字だけが違う言語を重ねる", (d) => (d.languages = ["ja", "JA"])],
-  ["授業時間が総学習時間を超える", (d) => (d.learnerEffort.contactHours = 91)],
+/**
+ * validateMetadata() では落とし、JSON Schema では確かめない書き換え。
+ * 確かめない決まりを書いた説明（description）がある、JSON Schema の中の場所（JSON Pointer）と組にする
+ */
+const zodOnlyCases: [name: string, change: (d: Json) => void, describedAt: string][] = [
+  [
+    "大文字小文字だけが違う言語を重ねる",
+    (d) => (d.languages = ["ja", "JA"]),
+    "/properties/languages",
+  ],
+  [
+    "授業時間が総学習時間を超える",
+    (d) => (d.learnerEffort.contactHours = 91),
+    "/properties/learnerEffort",
+  ],
   [
     "テキストに大文字小文字だけが違う言語タグを並べる",
     (d) => (d.certification = { ja: "認定", JA: "認定" }),
+    "/properties/certification",
   ],
   // RFC 3986 の形だが、WHATWG URL（URL.canParse()）では読めない URL
   [
@@ -451,6 +504,8 @@ const zodOnlyCases: [name: string, change: (d: Json) => void][] = [
         targetName: "スキル標準",
         targetUrl: "https://example.org:65536/x",
       }),
+
+    "/properties/learningOutcomes/items/properties/alignment/properties/targetUrl",
   ],
   [
     "学修成果の alignment の URL のホストが範囲外の IPv4 アドレス",
@@ -460,8 +515,17 @@ const zodOnlyCases: [name: string, change: (d: Json) => void][] = [
         targetName: "スキル標準",
         targetUrl: "https://192.0.2.256/x",
       }),
+
+    "/properties/learningOutcomes/items/properties/alignment/properties/targetUrl",
   ],
 ];
+
+/** JSON Schema の中の、JSON Pointer の場所にある説明（description） */
+const describedAt = (schema: Json, pointer: string): unknown =>
+  pointer
+    .split("/")
+    .slice(1)
+    .reduce((node, key) => node?.[key], schema)?.description;
 
 /** 構造化データを差し替えたバッジ。構造化データが正しければ、文章もそれに合わせて作り直す */
 const badgeWithDescriptors = (descriptors: Json): Json => {
@@ -703,6 +767,20 @@ const badgeCases: [name: string, change: (b: Json) => void, valid: boolean][] = 
       }),
     true,
   ],
+  ...["CFItem", "ext:Level"].map(
+    (targetType): (typeof badgeCases)[number] => [
+      `alignment の targetType が ${targetType}`,
+      (b) => (b.credentialSubject.achievement.alignment[0].targetType = targetType),
+      true,
+    ],
+  ),
+  ...["foo", "Competency", "fooext:Level", "ext:a|b"].map(
+    (targetType): (typeof badgeCases)[number] => [
+      `alignment の targetType が ${targetType}`,
+      (b) => (b.credentialSubject.achievement.alignment[0].targetType = targetType),
+      false,
+    ],
+  ),
   [
     "criteria.narrative が無い",
     (b) => delete b.credentialSubject.achievement.criteria.narrative,
@@ -734,6 +812,12 @@ describe("構造化データ: validateMetadata() と dist/schemas/microcredentia
       jsonSchema: validateProfileSchema(descriptors),
       jsonSchemaWithFormats: validateProfileSchemaWithFormats(descriptors),
     }).toEqual({ validateMetadata: false, jsonSchema: true, jsonSchemaWithFormats: true });
+  });
+
+  it.each(zodOnlyCases)("JSON Schema では確かめない決まりを、説明に書いている: %s", (_, __, at) => {
+    expect(describedAt(toJsonSchema(microCredentialProfile), at)).toContain(
+      "JSON Schema では",
+    );
   });
 
   it("必須の記述子だけのデータ", () => {
@@ -791,6 +875,63 @@ describe("ほかのプロファイルの JSON Schema", () => {
     expect(
       withFormats(new Ajv2020(ajvWithFormatsOptions)).compile(toJsonSchema(profile))(metadata),
     ).toBe(true);
+  });
+
+  describe("JSON Schema では確かめない決まり", () => {
+    const cases = [
+      [
+        "completion-certificate の受講期間の開始日が終了日より後",
+        completionCertificateProfile,
+        { ...validCompletionCertificate, period: { startDate: "2026-11-21", endDate: "2026-11-20" } },
+        "/properties/period",
+      ],
+      [
+        "completion-certificate の名称に大文字小文字だけが違う言語タグを並べる",
+        completionCertificateProfile,
+        { ...validCompletionCertificate, programName: { ja: "講座", JA: "講座" } },
+        "/properties/programName",
+      ],
+      [
+        "completion-certificate の provider.id のポートが 65535 を超える",
+        completionCertificateProfile,
+        {
+          ...validCompletionCertificate,
+          provider: { name: { ja: "サンプル大学" }, id: "https://example.org:65536/" },
+        },
+        "/properties/provider/properties/id",
+      ],
+      [
+        "eu-microcredential の名称に大文字小文字だけが違う言語タグを並べる",
+        euMicrocredentialProfile,
+        { ...validEuMicrocredential, title: { en: "Course", EN: "Course" } },
+        "/properties/title",
+      ],
+      [
+        "eu-microcredential の awardingBody の id のポートが 65535 を超える",
+        euMicrocredentialProfile,
+        {
+          ...validEuMicrocredential,
+          awardingBody: [{ name: { en: "University" }, id: "https://example.org:65536/" }],
+        },
+        "/properties/awardingBody/items/properties/id",
+      ],
+    ] as const;
+
+    it.each(cases)("%s", (_, profile, metadata, at) => {
+      expect({
+        validateMetadata: validateMetadata(profile, metadata).success,
+        jsonSchema: new Ajv2020(ajvOptions).compile(toJsonSchema(profile))(metadata),
+        jsonSchemaWithFormats: withFormats(new Ajv2020(ajvWithFormatsOptions)).compile(
+          toJsonSchema(profile),
+        )(metadata),
+        description: describedAt(toJsonSchema(profile), at),
+      }).toEqual({
+        validateMetadata: false,
+        jsonSchema: true,
+        jsonSchemaWithFormats: true,
+        description: expect.stringContaining("JSON Schema では確かめない"),
+      });
+    });
   });
 
   describe("組織の識別子（Organization.id）", () => {

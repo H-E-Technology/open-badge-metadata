@@ -56,6 +56,7 @@
 - オブジェクトには `type` を持たせ、`["MicroCredentialDescriptors"]` にする。`type` の配列には `MicroCredentialDescriptors` だけを書ける（同じ値を重ねてもよい）。ほかの値（`"Other"`、`"https://example.org/Other"`、`"Achievement"` など）は並べられない。コンテキストに定義の無い語は、署名の前処理（JSON-LD としての処理）で失敗するか、処理系によっては相対 IRI として扱われ、発行した側の意図と違う型になるためである。JSON Schema では `items` の `const` と `minItems: 1` で同じ決まりを確かめる。
 - 表に無い項目名は使えない。項目名の打ち間違いを検証で見つけるためである。
 - `alignment`（学修成果の `alignment` と、バッジ本体の `achievement.alignment`）には、OB 3.0 の `Alignment` が定める `type`、`targetName`、`targetUrl`、`targetCode`、`targetDescription`、`targetFramework`、`targetType` だけを書ける。`type` は `["Alignment"]` にし（`Alignment` だけを書ける。ほかの値は、構造化データの `type` と同じ理由で並べられない）、`targetName` と `targetUrl` は必須である。ほかの項目は OB 3.0 の JSON-LD コンテキストに定義が無く、署名の前処理（JSON-LD としての処理）で失敗するか、処理系によっては黙って捨てられて署名の対象から外れる。JSON Schema では `additionalProperties: false` で同じ決まりを確かめる。
+- `alignment` の `targetType` は、OB 3.0 の `AlignmentTargetType` の値に限る。決まった値（`ceasn:Competency`、`ceterms:Credential`、`CFItem`、`CFRubric`、`CFRubricCriterion`、`CFRubricCriterionLevel`、`CTDL`。大文字小文字を区別する）か、`ext:` で始まる拡張の値（`ext:` の後に、ASCII の英数字、`.`、`-`、`_` を 1 文字以上続ける。例: `ext:Level`）を書く。OB 3.0 本体の JSON Schema は、バッジ本体の `achievement.alignment` の `targetType` を確かめるが、構造化データの中の `alignment` は見ないので、このルールで確かめる。OB 3.0 本体の JSON Schema の拡張の値の `pattern`（`(ext:)[a-z|A-Z|0-9|.|-|_]+`）は先頭に `^` が無く、`ext:` を含む値ならどれでも合う。このルールは値全体を確かめ、文字クラスに書かれた `|` は書き損じと読んで使えないことにしている。この決まりに合う値は、どれも OB 3.0 本体の JSON Schema でも通る。JSON Schema では `anyOf`（`enum` と `pattern`）で同じ決まりを確かめる。
 - 選択の配列は、値が無ければ項目ごと省く。空の配列は使えない。
 - URL の項目（`alignment.targetUrl`、`qualityAssurance` の `url`、`levels[].url`、`prerequisites[].url`、`stackableInto[].url`）は、スキームが `http` か `https`（小文字）の URL に限る。`javascript:` や `data:` などは使えない。`criteria.narrative` は Markdown として表示されるので、押せるリンクになる URL を限り、6 章の `<URL>` の形で途中が切れないようにするためである。
 - このルールの記述子ではないが、ほかのプロファイルの組織の識別子（`eu-microcredential` の `awardingBody[].id` と `qualityAssurance.body.id`、`completion-certificate` の `provider.id`）は、スキームが `http`、`https`、`did`、`urn`（小文字）のものに限る。`did:` は OB 3.0 の発行者で使われる DID（`did:<メソッド名>:…`、メソッド名は小文字の英数字）、`urn:` は法人番号などの URN（`urn:<名前空間>:…`）に使う。`javascript:` や `data:` などは使えない。
@@ -66,7 +67,7 @@
 - 数値の項目（`learnerEffort` の `totalHours` と `contactHours`、`recognitions[].amount`）は、0.25 の倍数（小数は `.25`、`.5`、`.75` だけ）で、100000 以下にする。100000 は、学位課程 4 年分（124 単位 × 45 時間 ≒ 5580 時間）より十分大きい、値の誤りを落とすための上限である。どちらも、6 章の文章で数値がどの言語でも同じ文字になるようにするための決まりである（指数表記や丸めの誤差が出ない）。0.1 の刻みにしないのは、0.1 が 2 進数で正確に表せず、JSON Schema の `multipleOf` の結果が検証ツールによって割れるためである。0.1 刻みのポイント（`1.2` CEU など）は `description` に書く。JSON Schema では `multipleOf` と `maximum` で同じ決まりを確かめる。
 - `recognitions` はフレームワークで必須の記述子なので、単位もポイントも出ない講座は `kind: "none"` を 1 件だけ入れる。ほかの認定とは並べず、`scheme` と `amount` は書かない。
 - `recognitions[].amount`（数値）を書くときは、`scheme`（制度名）も書く。6 章の文章では制度名と数値を並べて書く（`UCTS 2`）ので、制度名が無いと、何の数か（大学設置基準の単位か、UCTS か）が分からないためである。制度名だけで数値の無い認定は書ける。JSON Schema では `dependentRequired` で同じ決まりを確かめる。
-- テキストの値（テキストの各言語の値、`alignment` の `targetName`、`targetCode`、`targetDescription`、`targetFramework`、`targetType`、`levels` の `framework` と `value`、`recognitions[].scheme`）は 1 行で書く。改行と制御文字（U+0000〜U+001F、U+007F〜U+009F。タブ、LF、CR を含む）、行区切り（U+2028）、段落区切り（U+2029）は使えない。値は `criteria.narrative` の 1 行に入るので、改行を許すと、見出しや空行を値の中に作れてしまい、6 章の書式が崩れるためである。
+- テキストの値（テキストの各言語の値、`alignment` の `targetName`、`targetCode`、`targetDescription`、`targetFramework`、`levels` の `framework` と `value`、`recognitions[].scheme`）は 1 行で書く。改行と制御文字（U+0000〜U+001F、U+007F〜U+009F。タブ、LF、CR を含む）、行区切り（U+2028）、段落区切り（U+2029）は使えない。値は `criteria.narrative` の 1 行に入るので、改行を許すと、見出しや空行を値の中に作れてしまい、6 章の書式が崩れるためである。
 - テキストの値に、対になっていないサロゲート（U+D800〜U+DFFF のうち、上位と下位の組になっていないもの。JSON では `"\ud800"` のように書ける）は使えない。Unicode の文字ではなく UTF-8 で書けないので、署名や文章の照合（8 章）の結果が処理系によって変わるためである。U+10000 以上の文字（絵文字など）は、対になったサロゲートとして使える。
 - テキストの値に、文字の向きを変える制御のうち、値の後ろの文字まで効くもの（埋め込みと上書きの U+202A〜U+202E、分離の U+2066〜U+2069）は使えない。値は `criteria.narrative` の 1 行の中で後ろに URL などが続くので、これを許すと、後ろの文字の並びを入れ替えて見せられる（末尾が `exe.jpg` に見える文字列など）。向きの印（U+200E、U+200F、U+061C）は、右から左に書く言語で要ることがあるので使える。
 - テキストの値は、空白でも、表示すると何も見えない文字でもない文字を 1 つ以上含める。空白（全角の空白を含む）だけの値と、何も見えない文字だけの値は使えない。何も見えない文字は、ソフトハイフン（U+00AD）、結合書記素ジョイナー（U+034F）、向きの印（U+061C、U+200E、U+200F）、ハングルの埋め字（U+115F、U+1160、U+3164、U+FFA0）、点字の空白（U+2800）、クメール文字の母音記号（U+17B4、U+17B5）、モンゴル文字の異体字セレクタと母音区切り（U+180B〜U+180F）、幅の無い文字（U+200B〜U+200D、U+2060〜U+2064）、使われなくなった書式の制御（U+206A〜U+206F）、異体字セレクタ（U+FE00〜U+FE0F）、行間注釈の制御（U+FFF9〜U+FFFB）、Unicode が Default_Ignorable_Code_Point とする未割り当ての文字（U+2065、U+FFF0〜U+FFF8）とする。U+0000〜U+FFFF の Default_Ignorable_Code_Point の文字は、使えない向きの制御と、空白として扱う U+FEFF を除いて、すべてこの一覧に入る。これらは値の中では使える（絵文字の U+200D など）。U+FEFF は空白として扱う。U+10000 以上の何も見えない文字（タグ文字など）は、見える文字として数える。前後の空白は取り除かずに、書かれたとおりに扱う（`criteria.narrative` に入れるときの書き方は 6 章）。
@@ -119,6 +120,12 @@ OB 3.0 の拡張用とこのルールのコンテキストは、3 番目以降�
 - URL の項目と組織の識別子が、WHATWG URL（`URL.canParse()`）で読めること（4 章）。RFC 3986 の URI の形は `pattern` で確かめるので、`format: "uri"` を確かめる検証ツールでも、確かめない検証ツールでも、結果は同じになる。
 - テキストのキーと `languages` の値を、大文字小文字を無視して比べた重複（4 章）。`languages` に書かれたとおりに同じ値が重なることは、`uniqueItems` で確かめる。
 - `learnerEffort.contactHours` が `totalHours` 以下であること（4 章）。
+
+プロファイルの JSON Schema（`dist/schemas/<id>.json`）も、同じ構造化データに `validateMetadata()` と同じ結果を返す。ただし、上の決まりのうち、そのプロファイルの項目にかかるもの（文章との一致を除く）と、次の決まりは JSON Schema では確かめない。
+
+- `completion-certificate` の受講期間（`period`）で、`startDate` が `endDate` 以前であること。
+
+これらの JSON Schema では確かめない決まりは、プロファイルの JSON Schema の、その決まりがかかる項目の `description` にも「JSON Schema では確かめない」として書いている（テキストのキーの重複はテキストの項目、URL の読み込みは URL の項目と組織の識別子、`languages` と `learnerEffort` はその項目、受講期間は `period`）。
 
 公開するときの決まり:
 

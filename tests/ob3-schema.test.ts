@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import exampleBadge from "../examples/microcredential-badge.json" with { type: "json" };
 import obCredentialSchema from "./vendor/ob_v3p0_achievementcredential_schema.json" with { type: "json" };
 import {
+  ALIGNMENT_TARGET_TYPES,
   OB_CREDENTIAL_SCHEMA_URL,
   narrativeTestVectors,
   toCredentialJsonSchema,
@@ -47,6 +48,35 @@ describe("OB 3.0 本体の JSON Schema", () => {
       expect(validateRule(badge) ? [] : validateRule.errors).toEqual([]);
     },
   );
+
+  describe("achievement.alignment の targetType", () => {
+    const withTargetType = (targetType: string): unknown => {
+      const badge = structuredClone(exampleBadge) as {
+        credentialSubject: { achievement: { alignment: Record<string, unknown>[] } };
+      };
+      badge.credentialSubject.achievement.alignment[0]!.targetType = targetType;
+      return badge;
+    };
+
+    // このルールが通す値は、どれも OB 3.0 本体の JSON Schema でも通る
+    it.each([...ALIGNMENT_TARGET_TYPES, "ext:Level", "ext:skill.level-1_a"])(
+      "%s を、OB 3.0 本体とこのルールの両方の JSON Schema で通す",
+      (targetType) => {
+        const badge = withTargetType(targetType);
+        expect(validateObSchema(badge) ? [] : validateObSchema.errors).toEqual([]);
+        expect(validateRule(badge) ? [] : validateRule.errors).toEqual([]);
+      },
+    );
+
+    it.each(["foo", "Competency"])(
+      "%s を、OB 3.0 本体とこのルールの両方の JSON Schema で落とす",
+      (targetType) => {
+        const badge = withTargetType(targetType);
+        expect(validateObSchema(badge)).toBe(false);
+        expect(validateRule(badge)).toBe(false);
+      },
+    );
+  });
 
   it("OB 3.0 本体の必須項目が無いバッジを落とす", () => {
     const { issuer: _, ...rest } = exampleBadge;
