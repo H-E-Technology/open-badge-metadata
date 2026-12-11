@@ -8,6 +8,7 @@ import {
   ParticipationMode,
   TextValue,
 } from "../common.ts";
+import { PATTERN_END } from "../pattern.ts";
 import { defineProfile, type ProfileMetadata } from "../profile.ts";
 
 /**
@@ -44,6 +45,46 @@ function typeOf<const T extends string>(value: T) {
  * refine のすぐ後に、同じ決まりを JSON Schema の書き方で .meta() に添える。
  */
 
+/** OB 3.0 の AlignmentTargetType が定める値 */
+export const ALIGNMENT_TARGET_TYPES = [
+  "ceasn:Competency",
+  "ceterms:Credential",
+  "CFItem",
+  "CFRubric",
+  "CFRubricCriterion",
+  "CFRubricCriterionLevel",
+  "CTDL",
+] as const;
+
+/**
+ * OB 3.0 の AlignmentTargetType の拡張の値（`ext:` で始まる値）。
+ * OB 3.0 本体の JSON Schema の pattern（`(ext:)[a-z|A-Z|0-9|.|-|_]+`）は先頭に `^` が無く、
+ * `ext:` を含む値なら何でも通す。このルールでは値全体を確かめ、`ext:` の後には
+ * 英数字、`.`、`-`、`_` だけを書ける（本体の pattern の文字クラスの `|` は書き損じと読み、許さない）。
+ * この形の値は、どれも OB 3.0 本体の pattern にも合う。
+ */
+export const ALIGNMENT_TARGET_TYPE_EXTENSION_PATTERN = new RegExp(
+  `^ext:[A-Za-z0-9._-]+${PATTERN_END}`,
+);
+
+/**
+ * OB 3.0 の AlignmentTargetType。決まった 7 つの値か、`ext:` で始まる拡張の値。
+ * JSON Schema では anyOf（enum と pattern）で同じ決まりを確かめる。
+ */
+export const AlignmentTargetType = z
+  .union(
+    [
+      z.enum(ALIGNMENT_TARGET_TYPES),
+      z.string().regex(ALIGNMENT_TARGET_TYPE_EXTENSION_PATTERN),
+    ],
+    {
+      error: `targetType には ${ALIGNMENT_TARGET_TYPES.join("、")} か、ext: で始まる値（ext: の後は英数字と . - _）を書いてください`,
+    },
+  )
+  .describe(
+    "OB 3.0 の AlignmentTargetType。決まった値か、ext: の後に英数字と . - _ を続けた拡張の値",
+  );
+
 /**
  * OB 3.0 の Alignment。OB 3.0 が定める 7 項目だけを通す（strictObject）。
  * OB 3.0 の JSON-LD コンテキストに定義の無い項目があると、署名の前処理（JSON-LD としての処理）で
@@ -57,7 +98,7 @@ export const Alignment = z.strictObject({
   targetCode: TextValue.optional(),
   targetDescription: TextValue.optional(),
   targetFramework: TextValue.optional(),
-  targetType: TextValue.optional(),
+  targetType: AlignmentTargetType.optional(),
 });
 
 /** 同期型か非同期型か */
@@ -122,6 +163,9 @@ export const MicroCredentialDescriptors = z.strictObject({
     })
     // JSON Schema では、書かれたとおりに同じ値の重複だけを落とす
     .meta({ uniqueItems: true })
+    .describe(
+      "授業言語。大文字小文字を無視して同じになる言語を重ねない（JSON Schema では、書かれたとおりに同じ値の重複だけを uniqueItems で確かめる）",
+    )
     .optional(),
 
   /** 授業の方法（必須） */
@@ -142,7 +186,8 @@ export const MicroCredentialDescriptors = z.strictObject({
     .refine((e) => e.contactHours === undefined || e.contactHours <= e.totalHours, {
       message: "授業時間（contactHours）は総学習時間（totalHours）以下にしてください",
       path: ["contactHours"],
-    }),
+    })
+    .describe("学習量。contactHours は totalHours 以下（JSON Schema では確かめない）"),
 
   /** 評価の方法（必須） */
   assessments: z

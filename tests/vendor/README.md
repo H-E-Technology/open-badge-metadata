@@ -16,6 +16,6 @@ Open Badges 3.0 本体の JSON Schema（AchievementCredential）。`src/rule.ts`
 このファイルには、リポジトリの MIT ライセンスは及ばない。
 利用の条件は、1EdTech の仕様のライセンス（https://www.1edtech.org/standards/specification-license）と、
 Open Badges 3.0 の仕様（https://www.imsglobal.org/spec/ob/v3p0/）の IPR and Distribution Notice に従う。
-このファイルは npm のパッケージには入らない（`package.json` の `files` は `dist` だけ）。
+このファイルは npm のパッケージには入らない（`package.json` の `files` は `dist` と `src` だけで、`tests` は入らない）。
 
 更新するときは、取得元から取り直して置き換え、上の取得日、ヘッダー、SHA-256 を書き換える。

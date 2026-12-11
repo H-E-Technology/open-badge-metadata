@@ -23,7 +23,10 @@ export {
   TextValue,
 } from "./common.ts";
 export {
+  ALIGNMENT_TARGET_TYPES,
+  ALIGNMENT_TARGET_TYPE_EXTENSION_PATTERN,
   Alignment,
+  AlignmentTargetType,
   DESCRIPTORS_TYPE,
   MicroCredentialDescriptors,
   ParticipationTiming,

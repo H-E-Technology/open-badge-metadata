@@ -57,6 +57,7 @@ const baseValues = [
   "https://192.168.0.1/a@b",
   "did:web:example.com",
   "urn:example:abc",
+  "ext:Level",
   "ja",
   "zh-Hant",
   "JP",

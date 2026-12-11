@@ -100,7 +100,9 @@ export const LocalizedText = z
   .refine((v) => Object.keys(v).length > 0, { message: "最低 1 言語は必要です" })
   // refine は JSON Schema に出ないので、同じ決まりを JSON Schema の書き方で足す
   .meta({ minProperties: 1 })
-  .describe("言語タグをキーにしたテキスト");
+  .describe(
+    "言語タグをキーにしたテキスト。大文字小文字を無視して同じになるキー（ja と JA など）を並べない（JSON Schema では確かめない）",
+  );
 export type LocalizedText = z.infer<typeof LocalizedText>;
 
 /** ISO 3166-1 alpha-2 の国コード（"JP" など） */
@@ -178,7 +180,9 @@ export const HttpUrl = z
   )
   .refine((v) => URL.canParse(v), { message: "URL として読めません" })
   .meta({ format: "uri" })
-  .describe("http か https の URL");
+  .describe(
+    "http か https の URL。WHATWG URL（URL.canParse()）で読める値に限る（JSON Schema では確かめない）",
+  );
 
 /**
  * 組織の識別子に使える形。スキームは http、https、did、urn だけ（小文字）。
@@ -205,7 +209,9 @@ export const OrganizationId = z
   )
   .refine((v) => URL.canParse(v), { message: "URI として読めません" })
   .meta({ format: "uri" })
-  .describe("組織の識別子（http か https の URL、did: の DID、urn: の URN）");
+  .describe(
+    "組織の識別子（http か https の URL、did: の DID、urn: の URN）。WHATWG URL（URL.canParse()）で読める値に限る（JSON Schema では確かめない）",
+  );
 
 /** 組織。決まりに無い項目は通さない（strictObject） */
 export const Organization = z.strictObject({
