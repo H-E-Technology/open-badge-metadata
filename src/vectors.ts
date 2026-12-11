@@ -496,6 +496,96 @@ const jsonNumbers: NarrativeTestVector = {
 - 継続教育ポイント（Continuing education）: PDU 15`,
 };
 
+/**
+ * 評価の方法の 9 区分すべてを、語彙の順に並べる。授業の方法は、対面で時間の区分のある形
+ * （`対面、同期（Onsite, synchronous）`）。
+ */
+const allAssessments: NarrativeTestVector = {
+  name: "評価の方法の 9 区分と、対面で同期の授業",
+  descriptors: {
+    type: ["MicroCredentialDescriptors"],
+    learningOutcomes: [{ description: { ja: "表形式のデータを集計できる" } }],
+    participation: { mode: "onsite", timing: "synchronous" },
+    learnerEffort: { totalHours: 30, contactHours: 20 },
+    assessments: [
+      { method: "exam" },
+      { method: "assignment" },
+      { method: "project" },
+      { method: "practical" },
+      { method: "portfolio" },
+      { method: "observation" },
+      { method: "self-assessment", description: { ja: "振り返りシートを提出する" } },
+      { method: "peer-assessment" },
+      { method: "other", description: { ja: "口頭での発表" } },
+    ],
+    qualityAssurance: { internal: { name: { ja: "教務委員会による審査" } } },
+    recognitions: [{ kind: "none" }],
+  },
+  narrative: `学修成果 (Learning Outcomes):
+- 表形式のデータを集計できる
+
+授業の方法 (Form of participation):
+対面、同期（Onsite, synchronous）
+
+学習量（総学習時間） (Learner effort):
+30 時間、うち授業時間 20 時間（30 hours, including 20 contact hours）
+
+評価の方法 (Type of assessment):
+- 試験（Exam）
+- 課題・レポート（Assignment）
+- プロジェクト・成果物（Project）
+- 実技（Practical）
+- ポートフォリオ（Portfolio）
+- 行動の観察（Observation）
+- 自己評価（Self-assessment）: 振り返りシートを提出する
+- 相互評価（Peer assessment）
+- その他（Other）: 口頭での発表
+
+質保証 (Type of quality assurance):
+- 内部質保証（Internal）: 教務委員会による審査
+
+単位/その他認定 (Credit/Other recognition):
+- なし（None）`,
+};
+
+/**
+ * 授業言語の韓国語と、時間の区分の無い併用の授業（`対面とオンラインの併用（Hybrid）`）。
+ * 授業言語は書かれた順に並べる。
+ */
+const koreanHybrid: NarrativeTestVector = {
+  name: "授業言語に韓国語、時間の区分の無い併用の授業",
+  descriptors: {
+    type: ["MicroCredentialDescriptors"],
+    learningOutcomes: [{ description: { ja: "表形式のデータを集計できる" } }],
+    languages: ["ko", "ja"],
+    participation: { mode: "hybrid" },
+    learnerEffort: { totalHours: 10 },
+    assessments: [{ method: "exam" }],
+    qualityAssurance: { internal: { name: { ja: "教務委員会による審査" } } },
+    recognitions: [{ kind: "none" }],
+  },
+  narrative: `学修成果 (Learning Outcomes):
+- 表形式のデータを集計できる
+
+授業言語 (Language):
+韓国語（Korean）、日本語（Japanese）
+
+授業の方法 (Form of participation):
+対面とオンラインの併用（Hybrid）
+
+学習量（総学習時間） (Learner effort):
+10 時間（10 hours）
+
+評価の方法 (Type of assessment):
+- 試験（Exam）
+
+質保証 (Type of quality assurance):
+- 内部質保証（Internal）: 教務委員会による審査
+
+単位/その他認定 (Credit/Other recognition):
+- なし（None）`,
+};
+
 export const narrativeTestVectors: readonly NarrativeTestVector[] = [
   example,
   minimal,
@@ -506,4 +596,6 @@ export const narrativeTestVectors: readonly NarrativeTestVector[] = [
   sameLanguageTags,
   numbers,
   jsonNumbers,
+  allAssessments,
+  koreanHybrid,
 ];

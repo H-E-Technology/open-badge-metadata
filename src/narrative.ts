@@ -72,8 +72,9 @@ const RECOGNITION_LABEL: Record<RecognitionKind, Label> = {
 /**
  * 言語名。キーは言語タグの言語の部分（primaryLanguage()）。
  * 言語の部分がここに無い言語タグは、タグのまま書く。
+ * テストで、表のすべての言語が照合用データに入っているかを確かめるため export する（index.ts からは出さない）。
  */
-const LANGUAGE_LABEL: Record<string, Label> = {
+export const LANGUAGE_LABEL: Record<string, Label> = {
   ja: ["日本語", "Japanese"],
   en: ["英語", "English"],
   zh: ["中国語", "Chinese"],
