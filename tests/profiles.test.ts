@@ -316,6 +316,15 @@ describe("completion-certificate", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("修了日が受講期間の開始日より前なら、completedOn の指摘で落とす", () => {
+    const result = validateMetadata(completionCertificateProfile, {
+      ...validCompletionCertificate,
+      completedOn: "2026-09-30",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.issues.map((i) => i.path)).toEqual([["completedOn"]]);
+  });
 });
 
 describe("組織の識別子（Organization.id）", () => {

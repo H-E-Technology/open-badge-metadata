@@ -65,6 +65,7 @@
 - 値は書き換えずに確かめ、JSON Schema では `pattern` で同じ形を確かめる（WHATWG URL で読めるかは確かめない。5 章）。
 - `learnerEffort.totalHours` の下限 10 は、フレームワーク 1.0 の条件（1 つのマイクロクレデンシャルの学習量は 10 時間以上）による。フレームワークの上限（学位課程 1 年分）は時間数で決まっていないので、検証しない。
 - 数値の項目（`learnerEffort` の `totalHours` と `contactHours`、`recognitions[].amount`）は、0.25 の倍数（小数は `.25`、`.5`、`.75` だけ）で、100000 以下にする。100000 は、学位課程 4 年分（124 単位 × 45 時間 ≒ 5580 時間）より十分大きい、値の誤りを落とすための上限である。どちらも、6 章の文章で数値がどの言語でも同じ文字になるようにするための決まりである（指数表記や丸めの誤差が出ない）。0.1 の刻みにしないのは、0.1 が 2 進数で正確に表せず、JSON Schema の `multipleOf` の結果が検証ツールによって割れるためである。0.1 刻みのポイント（`1.2` CEU など）は `description` に書く。JSON Schema では `multipleOf` と `maximum` で同じ決まりを確かめる。
+- このルールの記述子ではないが、ほかのプロファイルの数値の項目（`eu-microcredential` の `notionalWorkload` の `hours` と `ectsCredits`、`completion-certificate` の `totalHours`）にも、同じ決まり（0.25 の倍数、100000 以下）をかけ、0 より大きい値にする。値の誤り（単位の取り違えなど）を見つけるためである。JSON Schema では `multipleOf`、`maximum`、`exclusiveMinimum` で確かめる。
 - `recognitions` はフレームワークで必須の記述子なので、単位もポイントも出ない講座は `kind: "none"` を 1 件だけ入れる。ほかの認定とは並べず、`scheme` と `amount` は書かない。
 - `recognitions[].amount`（数値）を書くときは、`scheme`（制度名）も書く。6 章の文章では制度名と数値を並べて書く（`UCTS 2`）ので、制度名が無いと、何の数か（大学設置基準の単位か、UCTS か）が分からないためである。制度名だけで数値の無い認定は書ける。JSON Schema では `dependentRequired` で同じ決まりを確かめる。
 - テキストの値（テキストの各言語の値、`alignment` の `targetName`、`targetCode`、`targetDescription`、`targetFramework`、`levels` の `framework` と `value`、`recognitions[].scheme`）は 1 行で書く。改行と制御文字（U+0000〜U+001F、U+007F〜U+009F。タブ、LF、CR を含む）、行区切り（U+2028）、段落区切り（U+2029）は使えない。値は `criteria.narrative` の 1 行に入るので、改行を許すと、見出しや空行を値の中に作れてしまい、6 章の書式が崩れるためである。
@@ -72,6 +73,7 @@
 - テキストの値に、文字の向きを変える制御のうち、値の後ろの文字まで効くもの（埋め込みと上書きの U+202A〜U+202E、分離の U+2066〜U+2069）は使えない。値は `criteria.narrative` の 1 行の中で後ろに URL などが続くので、これを許すと、後ろの文字の並びを入れ替えて見せられる（末尾が `exe.jpg` に見える文字列など）。向きの印（U+200E、U+200F、U+061C）は、右から左に書く言語で要ることがあるので使える。
 - テキストの値は、空白でも、表示すると何も見えない文字でもない文字を 1 つ以上含める。空白（全角の空白を含む）だけの値と、何も見えない文字だけの値は使えない。何も見えない文字は、ソフトハイフン（U+00AD）、結合書記素ジョイナー（U+034F）、向きの印（U+061C、U+200E、U+200F）、ハングルの埋め字（U+115F、U+1160、U+3164、U+FFA0）、点字の空白（U+2800）、クメール文字の母音記号（U+17B4、U+17B5）、モンゴル文字の異体字セレクタと母音区切り（U+180B〜U+180F）、幅の無い文字（U+200B〜U+200D、U+2060〜U+2064）、使われなくなった書式の制御（U+206A〜U+206F）、異体字セレクタ（U+FE00〜U+FE0F）、行間注釈の制御（U+FFF9〜U+FFFB）、Unicode が Default_Ignorable_Code_Point とする未割り当ての文字（U+2065、U+FFF0〜U+FFF8）とする。U+0000〜U+FFFF の Default_Ignorable_Code_Point の文字は、使えない向きの制御と、空白として扱う U+FEFF を除いて、すべてこの一覧に入る。これらは値の中では使える（絵文字の U+200D など）。U+FEFF は空白として扱う。U+10000 以上の何も見えない文字（タグ文字など）は、見える文字として数える。前後の空白は取り除かずに、書かれたとおりに扱う（`criteria.narrative` に入れるときの書き方は 6 章）。
 - JSON Schema では、テキストの値の 4 つの決まりを `pattern`（`^[ \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2060-\u2065\u206a-\u206f\u2800\u3164\ufe00-\ufe0f\uffa0\ufff0-\ufffb]*(?:[^\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2060-\u2065\u206a-\u206f\u2800\u3164\ufe00-\ufe0f\uffa0\ufff0-\ufffb]|[\ud800-\udbff][\udc00-\udfff])(?:[^\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069\ud800-\udfff]|[\ud800-\udbff][\udc00-\udfff])*(?![\s\S])`）で確かめる。`[` の後の空白から `\ufeff` までの並び（` \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff`）が空白（ECMAScript の正規表現の `\s` のうち、改行と制御文字でないもの。全角の空白と U+FEFF を含む）、`\u202a-\u202e\u2066-\u2069` が向きの制御、`\u00ad` から `\ufff0-\ufffb` までの並びが何も見えない文字、末尾の `(?![\s\S])` が値の終わりである（`$` を使わない理由は 5 章）。正規表現に `u` フラグを付ける検証ツールでも付けない検証ツールでも、同じ結果になる（`u` フラグがあると U+10000 以上の文字は 1 文字として、無いと上位と下位のサロゲートの組として合う）。先頭の空白と何も見えない文字、最初の見える文字、残り、の順に読む形にしているので、合わない値でも、判定は値の長さに比例する時間で終わる。「見える文字」をどこに当ててもよい書き方（`^[^…]*[^\s…][^…]*$`）は、後戻りが長さの 2 乗になり、長い値 1 つで検証を長く止められる。
+- このルールの記述子ではないが、ほかのプロファイルの文字列の項目（`eu-microcredential` の `learner` の `name` と `identifier`、`level` の `framework` と `value`、`completion-certificate` の `certificateNumber` と `grade`）も、テキストの値として、上の 4 つの決まりをかける。空白だけ、何も見えない文字だけの証明書番号や氏名、向きを変える制御の入った値を通さないためである。JSON Schema では同じ `pattern` で確かめる。
 - 言語タグは大文字小文字を区別しない（BCP 47）。テキストに、大文字小文字を無視して同じになるキー（`ja` と `JA` など）を並べてはいけない。同じ言語のどちらを表示するかが決まらないためである。
 - `languages` には、同じ言語を重ねて書かない。大文字小文字を無視して比べる（`["ja", "JA"]` も重複）。
 - `learnerEffort.contactHours`（授業時間）は、`totalHours`（総学習時間）以下にする。
@@ -124,8 +126,9 @@ OB 3.0 の拡張用とこのルールのコンテキストは、3 番目以降�
 プロファイルの JSON Schema（`dist/schemas/<id>.json`）も、同じ構造化データに `validateMetadata()` と同じ結果を返す。ただし、上の決まりのうち、そのプロファイルの項目にかかるもの（文章との一致を除く）と、次の決まりは JSON Schema では確かめない。
 
 - `completion-certificate` の受講期間（`period`）で、`startDate` が `endDate` 以前であること。
+- `completion-certificate` の修了日（`completedOn`）が、受講期間の開始日（`period.startDate`）以降であること。
 
-これらの JSON Schema では確かめない決まりは、プロファイルの JSON Schema の、その決まりがかかる項目の `description` にも「JSON Schema では確かめない」として書いている（テキストのキーの重複はテキストの項目、URL の読み込みは URL の項目と組織の識別子、`languages` と `learnerEffort` はその項目、受講期間は `period`）。
+これらの JSON Schema では確かめない決まりは、プロファイルの JSON Schema の、その決まりがかかる項目の `description` にも「JSON Schema では確かめない」として書いている（テキストのキーの重複はテキストの項目、URL の読み込みは URL の項目と組織の識別子、`languages` と `learnerEffort` はその項目、受講期間は `period`、修了日は `completedOn`）。
 
 公開するときの決まり:
 

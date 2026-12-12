@@ -915,6 +915,12 @@ describe("ほかのプロファイルの JSON Schema", () => {
         },
         "/properties/awardingBody/items/properties/id",
       ],
+      [
+        "completion-certificate の修了日が受講期間の開始日より前",
+        completionCertificateProfile,
+        { ...validCompletionCertificate, completedOn: "2000-01-01" },
+        "/properties/completedOn",
+      ],
     ] as const;
 
     it.each(cases)("%s", (_, profile, metadata, at) => {
@@ -1072,6 +1078,96 @@ describe("ほかのプロファイルの JSON Schema", () => {
           toJsonSchema(profile),
         )(metadata),
       }).toEqual({ validateMetadata: false, jsonSchema: false, jsonSchemaWithFormats: false });
+    });
+  });
+
+  describe("文字列と数値の項目（テキストの値と、0.25 の倍数・100000 以下の数値）", () => {
+    const eu = (patch: Record<string, unknown>): unknown => ({ ...validEuMicrocredential, ...patch });
+    const cc = (patch: Record<string, unknown>): unknown => ({
+      ...validCompletionCertificate,
+      ...patch,
+    });
+    const invalid = [
+      ["certificateNumber が空白だけ", completionCertificateProfile, cc({ certificateNumber: "   " })],
+      ["certificateNumber が空", completionCertificateProfile, cc({ certificateNumber: "" })],
+      [
+        "certificateNumber に改行と向きを上書きする制御",
+        completionCertificateProfile,
+        cc({ certificateNumber: "A\nB\u202e" }),
+      ],
+      ["grade が幅の無い文字だけ", completionCertificateProfile, cc({ grade: "\u200b" })],
+      ["totalHours が 1e300", completionCertificateProfile, cc({ totalHours: 1e300 })],
+      ["totalHours が 0.1", completionCertificateProfile, cc({ totalHours: 0.1 })],
+      ["totalHours が 100000.25", completionCertificateProfile, cc({ totalHours: 100000.25 })],
+      ["totalHours が 0", completionCertificateProfile, cc({ totalHours: 0 })],
+      [
+        "learner.identifier が空白だけ",
+        euMicrocredentialProfile,
+        eu({ learner: { identifier: " " } }),
+      ],
+      [
+        "learner.name が制御文字",
+        euMicrocredentialProfile,
+        eu({ learner: { name: "\u0000", identifier: "sha256$0f1e2d3c" } }),
+      ],
+      [
+        "level が改行と空白だけ",
+        euMicrocredentialProfile,
+        eu({ level: { framework: "\n", value: " " } }),
+      ],
+      [
+        "notionalWorkload が 1e-300 と 1e300",
+        euMicrocredentialProfile,
+        eu({ notionalWorkload: { hours: 1e-300, ectsCredits: 1e300 } }),
+      ],
+      [
+        "notionalWorkload.ectsCredits が 0",
+        euMicrocredentialProfile,
+        eu({ notionalWorkload: { hours: 30, ectsCredits: 0 } }),
+      ],
+    ] as const;
+
+    it.each(invalid)("%s は、validateMetadata() でも JSON Schema でも落とす", (_, profile, metadata) => {
+      expect({
+        validateMetadata: validateMetadata(profile, metadata).success,
+        jsonSchema: new Ajv2020(ajvOptions).compile(toJsonSchema(profile))(metadata),
+        jsonSchemaWithFormats: withFormats(new Ajv2020(ajvWithFormatsOptions)).compile(
+          toJsonSchema(profile),
+        )(metadata),
+      }).toEqual({ validateMetadata: false, jsonSchema: false, jsonSchemaWithFormats: false });
+    });
+
+    const valid = [
+      [
+        "certificateNumber と grade に前後の空白のあるテキスト",
+        completionCertificateProfile,
+        cc({ certificateNumber: " CC-1 ", grade: "A（優）" }),
+      ],
+      ["totalHours が 0.25", completionCertificateProfile, cc({ totalHours: 0.25 })],
+      ["totalHours が 100000", completionCertificateProfile, cc({ totalHours: 100000 })],
+      [
+        "修了日が受講期間の開始日と同じ",
+        completionCertificateProfile,
+        cc({ completedOn: validCompletionCertificate.period.startDate }),
+      ],
+      [
+        "level と notionalWorkload の小数",
+        euMicrocredentialProfile,
+        eu({
+          level: { framework: "EQF", value: "6" },
+          notionalWorkload: { hours: 37.5, ectsCredits: 1.5 },
+        }),
+      ],
+    ] as const;
+
+    it.each(valid)("%s は、validateMetadata() でも JSON Schema でも通す", (_, profile, metadata) => {
+      expect({
+        validateMetadata: validateMetadata(profile, metadata).success,
+        jsonSchema: new Ajv2020(ajvOptions).compile(toJsonSchema(profile))(metadata),
+        jsonSchemaWithFormats: withFormats(new Ajv2020(ajvWithFormatsOptions)).compile(
+          toJsonSchema(profile),
+        )(metadata),
+      }).toEqual({ validateMetadata: true, jsonSchema: true, jsonSchemaWithFormats: true });
     });
   });
 

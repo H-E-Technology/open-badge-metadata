@@ -6,6 +6,7 @@ import {
   LanguageTag,
   LocalizedText,
   ParticipationMode,
+  Quantity,
   TextValue,
 } from "../common.ts";
 import { PATTERN_END } from "../pattern.ts";
@@ -114,20 +115,6 @@ const NamedReference = z.strictObject({
   name: LocalizedText,
   url: HttpUrl.optional(),
 });
-
-/** 数値（時間数、単位やポイントの数）の刻み。小数は .25、.5、.75 だけ */
-export const QUANTITY_STEP = 0.25;
-
-/** 数値（時間数、単位やポイントの数）の上限 */
-export const QUANTITY_MAX = 100000;
-
-/**
- * 時間数や、単位やポイントの数（docs/storage-rule.md の 4 章）。
- * 0.25 は 2 進数で正確に表せるので、zod と JSON Schema の multipleOf の結果が揃う
- * （0.1 の刻みは、0.3 などで検証ツールによって結果が割れる）。
- * 刻みと上限があるので、文章に入れるとき指数表記や丸めの誤差が出ない（6 章）。
- */
-const Quantity = z.number().multipleOf(QUANTITY_STEP).max(QUANTITY_MAX);
 
 /** JSON Schema で「kind が none の認定」を表す */
 const NONE_RECOGNITION = {
