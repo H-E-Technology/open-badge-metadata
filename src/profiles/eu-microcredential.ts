@@ -6,6 +6,8 @@ import {
   LocalizedText,
   Organization,
   ParticipationMode,
+  Quantity,
+  TextValue,
 } from "../common.ts";
 import { defineProfile, type ProfileMetadata } from "../profile.ts";
 
@@ -18,13 +20,16 @@ import { defineProfile, type ProfileMetadata } from "../profile.ts";
  *
  * 項目名の打ち間違いを見逃さないよう、決まりに無い項目は通さない（strictObject）。
  * 配信する JSON Schema の additionalProperties: false と同じ結果になる。
+ *
+ * 文字列の項目はテキストの値（TextValue）、数値の項目は 0.25 の倍数・100000 以下（Quantity）にする
+ * （docs/storage-rule.md の 4 章の決まりを、このプロファイルにもかける）。
  */
 export const EuMicrocredentialMetadata = z.strictObject({
   /** 1. 学習者の識別情報 */
   learner: z.strictObject({
-    name: z.string().min(1).optional(),
+    name: TextValue.optional(),
     /** 学籍番号やメールのハッシュなど。OB3 の credentialSubject.identifier と合わせる */
-    identifier: z.string().min(1),
+    identifier: TextValue,
   }),
   /** 2. クレデンシャルの名称 */
   title: LocalizedText,
@@ -38,14 +43,14 @@ export const EuMicrocredentialMetadata = z.strictObject({
   learningOutcomes: z.array(LocalizedText).min(1),
   /** 7. 想定学習量（時間）。ECTS 単位があれば併記 */
   notionalWorkload: z.strictObject({
-    hours: z.number().positive(),
-    ectsCredits: z.number().positive().optional(),
+    hours: Quantity.positive(),
+    ectsCredits: Quantity.positive().optional(),
   }),
   /** 8. 水準（EQF / 各国の資格枠組みなど）。該当しない場合は省略ではなく null を明示する */
   level: z
     .strictObject({
-      framework: z.string().min(1), // 例: "EQF"
-      value: z.string().min(1), // 例: "6"
+      framework: TextValue, // 例: "EQF"
+      value: TextValue, // 例: "6"
     })
     .nullable(),
   /** 9. 評価の種類 */

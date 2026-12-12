@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { IsoDate, LocalizedText, Organization } from "../common.ts";
+import { IsoDate, LocalizedText, Organization, Quantity, TextValue } from "../common.ts";
 import { defineProfile, type ProfileMetadata } from "../profile.ts";
 
 /**
@@ -10,10 +10,13 @@ import { defineProfile, type ProfileMetadata } from "../profile.ts";
  *
  * 項目名の打ち間違いを見逃さないよう、決まりに無い項目は通さない（strictObject）。
  * 配信する JSON Schema の additionalProperties: false と同じ結果になる。
+ *
+ * 文字列の項目はテキストの値（TextValue）、数値の項目は 0.25 の倍数・100000 以下（Quantity）にする
+ * （docs/storage-rule.md の 4 章の決まりを、このプロファイルにもかける）。
  */
 export const CompletionCertificateMetadata = z.strictObject({
   /** 証明書番号（発行者内で一意） */
-  certificateNumber: z.string().min(1),
+  certificateNumber: TextValue,
   /** 講座・プログラムの名称 */
   programName: LocalizedText,
   /** 実施機関 */
@@ -30,14 +33,21 @@ export const CompletionCertificateMetadata = z.strictObject({
     // 日付の前後は JSON Schema では書けないので、説明に残す
     .describe("受講期間。startDate は endDate 以前（JSON Schema では確かめない）"),
   /** 修了日 */
-  completedOn: IsoDate,
+  completedOn: IsoDate.describe(
+    "YYYY-MM-DD 形式の修了日。period.startDate 以降（JSON Schema では確かめない）",
+  ),
   /** 総学習時間 */
-  totalHours: z.number().positive(),
+  totalHours: Quantity.positive(),
   /** 修了要件（出席率、課題提出など） */
   completionRequirements: z.array(LocalizedText).min(1),
   /** 成績・評価（任意） */
-  grade: z.string().min(1).optional(),
-});
+  grade: TextValue.optional(),
+})
+  // 2 つの項目の日付の前後は JSON Schema では書けないので、completedOn の説明に残す
+  .refine((c) => c.period.startDate <= c.completedOn, {
+    message: "completedOn は period.startDate 以降にしてください",
+    path: ["completedOn"],
+  });
 
 export const completionCertificateProfile = defineProfile({
   id: "completion-certificate",

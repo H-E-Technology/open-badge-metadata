@@ -19,6 +19,8 @@ export {
   Organization,
   OrganizationId,
   ParticipationMode,
+  QUANTITY_MAX,
+  QUANTITY_STEP,
   TEXT_VALUE_PATTERN,
   TextValue,
 } from "./common.ts";
@@ -30,8 +32,6 @@ export {
   DESCRIPTORS_TYPE,
   MicroCredentialDescriptors,
   ParticipationTiming,
-  QUANTITY_MAX,
-  QUANTITY_STEP,
   RecognitionKind,
   microCredentialProfile,
 } from "./profiles/microcredential.ts";
