@@ -5,12 +5,14 @@ import { describe, expect, it } from "vitest";
 import exampleBadge from "../examples/microcredential-badge.json" with { type: "json" };
 import {
   CONTEXT_URL,
+  OB_CONTEXT_URL,
   OB_CONTEXT_URLS,
   VOCAB_URL,
   jsonLdContext,
   narrativeTestVectors,
   validateBadge,
 } from "../src/index.ts";
+import obContext from "./vendor/context-3.0.3.json" with { type: "json" };
 
 /**
  * このルールのコンテキストを、本物の JSON-LD 処理系に通して確かめる。
@@ -18,10 +20,14 @@ import {
  * ここで通らないコンテキストは、発行時や検証時に失敗する。
  *
  * コンテキストはネットワークから取らず、手元の写しを使う。
+ * @context の 2 番目に書ける OB 3.0 のコンテキスト（context-3.0.3.json）は、
+ * 配信中のものを写した tests/vendor/ のものを使う（npm のパッケージの写しは古い）。
+ * ほかの版と拡張用・VC 2.0 のコンテキストは、npm のパッケージの写しを使う。
  */
 const documents = new Map<string, unknown>([
   ...vcContexts,
   ...obContexts,
+  [OB_CONTEXT_URL, obContext],
   [CONTEXT_URL, jsonLdContext],
 ]);
 
