@@ -339,7 +339,7 @@ const validateMetadataJson = profileAjv.compile(profileSchema); // dist/schemas/
 
 確かめてあること:
 
-- このルールのコンテキストは、VC 2.0 と OB 3.0 のコンテキストと合わせて、JSON-LD の処理系で展開と正規化（署名の前処理）ができる。定義の無い項目名は、処理系が失敗として扱う。
+- このルールのコンテキストは、VC 2.0 と OB 3.0 のコンテキストと合わせて、JSON-LD の処理系で展開と正規化（署名の前処理）ができる。定義の無い項目名は、処理系が失敗として扱う。OB 3.0 のコンテキスト（`context-3.0.3.json`）は、配信中のものの写し（`tests/vendor/`）を当てている（`tests/jsonld.test.ts`）。写しと配信中のものが同じかは、GitHub Actions で週に 1 回確かめている（`tests/vendor/README.md`）。
 - 7 章の記載例と、照合用データの構造化データで組んだバッジは、OB 3.0 本体の JSON Schema と、このルールの JSON Schema の両方を通る。記載例は `examples/microcredential-badge.json` にあり、7 章の JSON と同じ内容である。OB 3.0 本体の JSON Schema は、1EdTech が公開しているものの写し（`tests/vendor/`）を、format の検証も含めて当てている（`tests/ob3-schema.test.ts`）。
 - `schema.json` と `validateBadge()`、プロファイルの JSON Schema と `validateMetadata()` は、テストで使う書き換えの例のすべてで同じ結果になる（5 章で挙げた、JSON Schema では確かめない決まりを除く）。JSON Schema は、`format` を確かめない検証ツールと、ajv-formats で `format` も確かめる検証ツールの両方で当てている（`tests/json-schema.test.ts`）。また、`schema.json` は Ajv2019 + ajv-formats の既定の設定で例外を出さず（警告は `@context` の `strictTuples` だけ）、`strictTuples: false` を足すと警告も出さない。プロファイルの JSON Schema は、Ajv2020 + ajv-formats の既定の設定で例外も警告も出さない。
 - 照合用データ（`test-vectors.json`）の構造化データは、どれも JSON-LD の処理系で展開できる。照合用データには、4 章のすべての項目（URL の項目と、`alignment` の 7 項目を含む）が入っている。

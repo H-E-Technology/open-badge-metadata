@@ -37,6 +37,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:build": "node scripts/build-site.ts && vitest run --config vitest.build.config.ts",
+    "check:upstream": "node scripts/check-upstream.ts",
     "prepublishOnly": "pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {
