@@ -73,17 +73,50 @@ function textValues(d: MicroCredentialDescriptors): string[] {
   ];
 }
 
-/** 文章を CommonMark で読み、決まった要素だけで、テキストの値が書かれた文字のまま表示されることを確かめる */
+/** 文章のリンクの宛先。文章に出てくる順 */
+function linkDestinations(root: Node): string[] {
+  const destinations: string[] = [];
+  const walker = root.walker();
+  for (let event = walker.next(); event !== null; event = walker.next()) {
+    if (event.entering && event.node.type === "link") destinations.push(event.node.destination ?? "");
+  }
+  return destinations;
+}
+
+/** 構造化データの中の、文章に入る URL。文章に出てくる順 */
+function urlValues(d: MicroCredentialDescriptors): string[] {
+  const urls = [
+    ...d.learningOutcomes.map((o) => o.alignment?.targetUrl),
+    d.qualityAssurance.internal.url,
+    ...(d.qualityAssurance.external ?? []).map((e) => e.url),
+    ...(d.levels ?? []).map((l) => l.url),
+    ...(d.prerequisites ?? []).map((p) => p.url),
+    ...(d.stackableInto ?? []).map((s) => s.url),
+  ];
+  return urls.filter((u) => u !== undefined);
+}
+
+/**
+ * commonmark.js は、リンクの宛先の `[`、`]`（IPv6 アドレスのホストを囲むもの）を `%5B`、`%5D` にして出す。
+ * これは処理系の書き換えなので、構造化データの URL の側を同じように書き換えて比べる。
+ */
+const asRendered = (url: string): string => url.replaceAll("[", "%5B").replaceAll("]", "%5D");
+
+/**
+ * 文章を CommonMark で読み、決まった要素だけで、テキストの値が書かれた文字のまま表示され、
+ * リンク先が構造化データの URL と同じになることを確かめる
+ */
 function expectRenderedAsWritten(d: MicroCredentialDescriptors): void {
   const root = parse(toCriteriaNarrative(d));
   expect([...nodeTypes(root)].filter((t) => !ALLOWED_NODES.has(t))).toEqual([]);
   const text = plainText(root);
   for (const value of textValues(d)) expect(text).toContain(value);
+  expect(linkDestinations(root)).toEqual(urlValues(d).map(asRendered));
 }
 
 describe("criteria.narrative を CommonMark で表示する", () => {
   it.each(narrativeTestVectors.map((v) => [v.name, v] as const))(
-    "照合用データ「%s」の文章は、テキストの値が書かれた文字のまま表示される",
+    "照合用データ「%s」の文章は、テキストの値が書かれた文字のまま表示され、リンク先は構造化データの URL と同じ",
     (_, vector) => {
       expectRenderedAsWritten(vector.descriptors);
     },
@@ -149,6 +182,55 @@ describe("criteria.narrative を CommonMark で表示する", () => {
     "%s が %j でも、コードブロックにならず、空白も消えない",
     (_, value, place) => {
       const descriptors = { ...minimalDescriptors, ...place(value) };
+      const result = validateMetadata(microCredentialProfile, descriptors);
+      expect(result.success ? [] : result.issues).toEqual([]);
+      expectRenderedAsWritten(descriptors);
+    },
+  );
+  /** 文章に URL が入る記述子。学修成果のリンク先は Markdown のリンクの宛先、ほかは自動リンク */
+  const urlPlacements: ReadonlyArray<
+    readonly [name: string, place: (url: string) => Partial<MicroCredentialDescriptors>]
+  > = [
+    [
+      "学修成果のリンク先",
+      (u) => ({
+        learningOutcomes: [
+          {
+            description: { ja: "a" },
+            alignment: { type: ["Alignment"], targetName: "b", targetUrl: u },
+          },
+        ],
+      }),
+    ],
+    ["内部質保証", (u) => ({ qualityAssurance: { internal: { name: { ja: "a" }, url: u } } })],
+    [
+      "外部質保証",
+      (u) => ({
+        qualityAssurance: { internal: { name: { ja: "a" } }, external: [{ name: { ja: "b" }, url: u }] },
+      }),
+    ],
+    ["レベル", (u) => ({ levels: [{ framework: "a", value: "b", url: u }] })],
+    ["前提条件", (u) => ({ prerequisites: [{ description: { ja: "a" }, url: u }] })],
+    ["積み上げ可能性", (u) => ({ stackableInto: [{ name: { ja: "a" }, url: u }] })],
+  ];
+
+  /** 文字参照（`&sol;`、`&#64;`、`&amp;` など）やバックスラッシュエスケープとして読まれうる並びを含む URL */
+  const trickyUrls = [
+    "https://evil.example&sol;.skills.example.jp/",
+    "https://trusted.example&#64;evil.example/",
+    "https://trusted.example&#x40;evil.example/",
+    "https://example.org/?a=1&amp;b=2",
+    "https://example.org/?a=1&b=2",
+    "https://example.org/a&amp",
+    "https://example.org/&&amp;;",
+    "https://example.org/(a)%5Bb%5D&lt;",
+    "https://[2001:db8::1]/a&amp;b",
+  ];
+
+  it.each(urlPlacements.flatMap(([name, place]) => trickyUrls.map((u) => [name, u, place] as const)))(
+    "%s が %j でも、リンク先は構造化データの URL と同じ",
+    (_, url, place) => {
+      const descriptors = { ...minimalDescriptors, ...place(url) };
       const result = validateMetadata(microCredentialProfile, descriptors);
       expect(result.success ? [] : result.issues).toEqual([]);
       expectRenderedAsWritten(descriptors);

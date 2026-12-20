@@ -259,6 +259,90 @@ const escaping: NarrativeTestVector = {
 };
 
 /**
+ * `&` を含む URL。学修成果のリンク先（`[名前](<URL>)`）では文字参照が効くので、`&` の前に `\` を付ける。
+ * 付けないと、`&amp;` は `&` に、`&#64;` は `@` に、`&sol;` は `/` になり、
+ * 表示されるリンク先が構造化データの URL と別の URL（別のホスト）になる。
+ * 名前の後ろに続ける URL（`<URL>` の自動リンク）では文字参照が効かないので、そのまま書く
+ * （docs/storage-rule.md の 6 章）。
+ */
+const ampersandUrls: NarrativeTestVector = {
+  name: "& を含む URL",
+  descriptors: {
+    type: ["MicroCredentialDescriptors"],
+    learningOutcomes: [
+      {
+        description: { ja: "表形式のデータを集計できる" },
+        alignment: {
+          type: ["Alignment"],
+          targetName: "クエリのある URL",
+          targetUrl: "https://example.org/skills?a=1&b=2",
+        },
+      },
+      {
+        description: { ja: "表形式のデータを可視化できる" },
+        alignment: {
+          type: ["Alignment"],
+          targetName: "文字参照の形のある URL",
+          targetUrl: "https://example.org/skills?a=1&amp;b=2",
+        },
+      },
+      {
+        description: { ja: "統計手法を適用する" },
+        alignment: {
+          type: ["Alignment"],
+          targetName: "ホストに文字参照の形のある URL",
+          targetUrl: "https://evil.example&sol;.skills.example.jp/",
+        },
+      },
+      {
+        description: { ja: "分析の結果を説明できる" },
+        alignment: {
+          type: ["Alignment"],
+          targetName: "数値の文字参照の形のある URL",
+          targetUrl: "https://trusted.example&#64;evil.example/",
+        },
+      },
+    ],
+    participation: { mode: "onsite" },
+    learnerEffort: { totalHours: 10 },
+    assessments: [{ method: "exam" }],
+    qualityAssurance: {
+      internal: { name: { ja: "教務委員会による審査" }, url: "https://example.ac.jp/qa?a=1&amp;b=2" },
+    },
+    recognitions: [{ kind: "none" }],
+    prerequisites: [
+      {
+        description: { ja: "統計学の基礎知識" },
+        url: "https://trusted.example&#64;evil.example/",
+      },
+    ],
+  },
+  narrative: `学修成果 (Learning Outcomes):
+- 表形式のデータを集計できる [クエリのある URL](<https://example.org/skills?a=1\\&b=2>)
+- 表形式のデータを可視化できる [文字参照の形のある URL](<https://example.org/skills?a=1\\&amp;b=2>)
+- 統計手法を適用する [ホストに文字参照の形のある URL](<https://evil.example\\&sol;.skills.example.jp/>)
+- 分析の結果を説明できる [数値の文字参照の形のある URL](<https://trusted.example\\&#64;evil.example/>)
+
+授業の方法 (Form of participation):
+対面（Onsite）
+
+学習量（総学習時間） (Learner effort):
+10 時間（10 hours）
+
+評価の方法 (Type of assessment):
+- 試験（Exam）
+
+質保証 (Type of quality assurance):
+- 内部質保証（Internal）: 教務委員会による審査 <https://example.ac.jp/qa?a=1&amp;b=2>
+
+単位/その他認定 (Credit/Other recognition):
+- なし（None）
+
+(受講)前提条件 (Prerequisites needed to enroll):
+- 統計学の基礎知識 <https://trusted.example&#64;evil.example/>`,
+};
+
+/**
  * 先頭と末尾に空白のある値。値の先頭と末尾に続く空白（4 章の空白。全角の空白などを含む）は、
  * 1 文字ずつ 10 進の文字参照（U+0020 は `&#32;`、U+3000 は `&#12288;`、U+00A0 は `&#160;`）にする。
  * 箇条書きの中身がコードブロックにならず、表示で空白が消えない。値の中ほどの空白はそのまま書く
@@ -591,6 +675,7 @@ export const narrativeTestVectors: readonly NarrativeTestVector[] = [
   minimal,
   full,
   escaping,
+  ampersandUrls,
   edgeSpaces,
   regionalTags,
   sameLanguageTags,
