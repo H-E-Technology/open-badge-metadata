@@ -6,6 +6,7 @@
  * - npm のパッケージの写し（拡張用のコンテキスト、VC 2.0 のコンテキスト）は、JSON として比べる。
  *
  * 違いがあれば、その URL を出して終了コード 1 で終わる。
+ * 取りに行く先が応答しないときは、1 つの URL につき FETCH_TIMEOUT_MS（30 秒）で「取得できない」として失敗にする。
  * 使い方: node scripts/check-upstream.ts
  */
 import { contexts as vcContexts } from "@digitalbazaar/credentials-context";
@@ -19,6 +20,7 @@ import {
   OB_EXTENSIONS_CONTEXT_URL,
   VC_CONTEXT_URL,
 } from "../src/rule.ts";
+import { fetchUpstream } from "./fetch-upstream.ts";
 
 const vendor = (name: string): Buffer => readFileSync(new URL(`../tests/vendor/${name}`, import.meta.url));
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
@@ -38,15 +40,15 @@ const checks: Check[] = [
 
 let failed = false;
 for (const { url, local } of checks) {
-  const response = await fetch(url, { headers: { accept: "application/ld+json, application/json" } });
-  if (!response.ok) {
-    console.error(`取得できない: ${url}（HTTP ${response.status}）`);
+  const fetched = await fetchUpstream(url);
+  if (!fetched.ok) {
+    console.error(`取得できない: ${url}（${fetched.reason}）`);
     failed = true;
     continue;
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  const { bytes } = fetched;
   const headers = ["last-modified", "etag"]
-    .map((name) => `${name}: ${response.headers.get(name) ?? "なし"}`)
+    .map((name) => `${name}: ${fetched.headers.get(name) ?? "なし"}`)
     .join("、");
   if (local(bytes)) {
     console.log(`同じ: ${url}`);
