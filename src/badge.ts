@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { toCriteriaNarrative } from "./narrative.ts";
-import { ISO_DATE_TIME_OFFSET_PATTERN, WHITESPACE_CHARS } from "./pattern.ts";
+import { MULTILINE_TEXT_PATTERN } from "./common.ts";
+import { ISO_DATE_TIME_OFFSET_PATTERN } from "./pattern.ts";
 import type { ValidationResult } from "./profile.ts";
 import { Alignment, MicroCredentialDescriptors } from "./profiles/microcredential.ts";
 import {
@@ -19,21 +20,28 @@ import {
  *
  * 確かめるのは、このルールとガイドライン 3.0 が求めることだけ。
  * ガイドライン 3.0 が必須とする OB 3.0 本体の項目は、値が入っていることまでを確かめる
- * （発行日は日時として読めること、名前と内容は空白だけでないこと）。
+ * （発行日は日時として読めること、名前と内容は何も見えない値でなく、制御文字と文字の向きの制御を含まないこと）。
  * 署名や、OB 3.0 本体の項目の細かい形（issuer.type など）は確かめない。
  * そちらは OB 3.0 本体の JSON Schema と検証ツールに任せる。
  * そのため、ここに無い項目はそのまま通す（looseObject）。
  */
 
 /**
- * 空白でない文字を 1 つ以上含む文字列（発行機関の名前、名称、内容）。
- * 改行は使える（内容は複数行になりうる）。値は書き換えずに判定する。
- * 空白は ECMAScript の `\s` の文字。JSON Schema の pattern に出すので、`\S` は使わずに文字を並べる（src/pattern.ts）。
+ * 発行機関の名前、名称、内容に使える文字列（複数行のテキスト。MULTILINE_TEXT_PATTERN）。
+ * テキストの値（TextValue）と同じく、何も見えない値、改行とタブでない制御文字、値の後ろまで効く文字の向きの制御、
+ * 対になっていないサロゲートを通さない。改行とタブは使える（内容は複数行になりうる）。値は書き換えずに判定する。
+ * どれも、このルールを知らないウォレットでもバッジの名前・発行元として目立つ場所に表示されるので、
+ * 構造化データのテキストと同じく、見えない名前や、文字の並びを入れ替えて見せる値を通さない。
  */
-const NonBlankString = z
+const MultilineText = z
   .string()
-  .regex(new RegExp(`[^${WHITESPACE_CHARS}]`), "空白だけにしないでください")
-  .describe("空白でない文字を 1 つ以上含む文字列");
+  .regex(
+    MULTILINE_TEXT_PATTERN,
+    "改行とタブでない制御文字、文字の向きを変える制御、対になっていないサロゲートを含めず、空白や改行、見えない文字だけにしないでください",
+  )
+  .describe(
+    "改行とタブでない制御文字、値の後ろまで効く文字の向きの制御、対になっていないサロゲートを含まず、空白でも改行とタブでも見えない文字でもない文字を 1 つ以上含む文字列",
+  );
 
 /**
  * OB 3.0 本体の DateTimeZ（タイムゾーン付きの日時。例: 2025-04-01T00:00:00Z、2025-04-01T09:00:00+09:00）。
@@ -61,7 +69,7 @@ export const MicroCredentialBadge = z
     /** 発行機関。ガイドライン 3.0 は、名前を実際の発行では必須としている */
     issuer: z.looseObject({
       id: z.string().min(1),
-      name: NonBlankString,
+      name: MultilineText,
     }),
     /** 発行日 */
     validFrom: DateTimeZ,
@@ -72,9 +80,9 @@ export const MicroCredentialBadge = z
         identifier: z.array(z.unknown()).min(1).optional(),
         achievement: z.looseObject({
           /** マイクロクレデンシャル名称 */
-          name: NonBlankString,
+          name: MultilineText,
           /** 内容 */
-          description: NonBlankString,
+          description: MultilineText,
           achievementType: z.literal(ACHIEVEMENT_TYPE),
           alignment: z.array(Alignment).min(1),
           criteria: z.looseObject({
@@ -204,7 +212,7 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
     required: ["id", "type"],
     properties: { id: NON_EMPTY_STRING, type: NON_EMPTY_STRING },
   };
-  const nonBlankString = embeddedJsonSchema(NonBlankString);
+  const multilineText = embeddedJsonSchema(MultilineText);
   const ruleCredentialSchema = {
     type: "object",
     required: ["id", "type"],
@@ -247,7 +255,7 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
       issuer: {
         type: "object",
         required: ["id", "name"],
-        properties: { id: NON_EMPTY_STRING, name: nonBlankString },
+        properties: { id: NON_EMPTY_STRING, name: multilineText },
       },
       validFrom: embeddedJsonSchema(DateTimeZ),
       credentialSchema: {
@@ -275,8 +283,8 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
               "microCredentialDescriptors",
             ],
             properties: {
-              name: nonBlankString,
-              description: nonBlankString,
+              name: multilineText,
+              description: multilineText,
               achievementType: { const: ACHIEVEMENT_TYPE },
               alignment: {
                 type: "array",

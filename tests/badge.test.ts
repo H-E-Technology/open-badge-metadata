@@ -185,6 +185,26 @@ describe("validateBadge", () => {
     expect(validateBadge(multiline).success).toBe(true);
   });
 
+  it.each([
+    ["幅の無い空白だけ", "\u200b"],
+    ["点字の空白だけ", "\u2800"],
+    ["ハングルの埋め字だけ", "\u3164"],
+    ["ソフトハイフンと幅の無い空白だけ", "\u00ad\u200b"],
+    ["右から左への上書きを含む", "\u202eFDP.exe"],
+    ["NUL を含む", "a\u0000b"],
+  ])("発行機関の名前、名称、内容が%sなら落とす", (_, value) => {
+    const wrong = withChange((b) => {
+      b.issuer.name = value;
+      b.credentialSubject.achievement.name = value;
+      b.credentialSubject.achievement.description = value;
+    });
+    expect(failedPaths(wrong)).toEqual([
+      "issuer.name",
+      "credentialSubject.achievement.name",
+      "credentialSubject.achievement.description",
+    ]);
+  });
+
   it("構造化データの形が決まりに合わなければ落とす", () => {
     const wrong = withChange((b) => {
       b.credentialSubject.achievement.microCredentialDescriptors.learnerEffort.totalHours = 5;

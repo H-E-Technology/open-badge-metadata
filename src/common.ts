@@ -73,6 +73,35 @@ export const TEXT_VALUE_PATTERN = new RegExp(
 );
 
 /**
+ * 複数行のテキストで使える改行とタブ（タブ、LF、CR、Unicode の行区切り U+2028・段落区切り U+2029）。
+ * OB 3.0 本体の内容（achievement.description）などは複数行になりうるので、使えるままにする。
+ * どれも ECMAScript の正規表現の `\s` に入る
+ */
+const LINE_BREAK_OR_TAB = "\\x09\\x0a\\x0d\\u2028\\u2029";
+
+/** 改行とタブ（LINE_BREAK_OR_TAB）でない制御文字（C0 制御文字、DEL、C1 制御文字。NUL、VT、FF、U+0085 NEL を含む） */
+const CONTROL_NOT_LINE_BREAK_OR_TAB = "\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f";
+
+/**
+ * 複数行のテキストに使える形（docs/storage-rule.md の 8 章）。OB 3.0 本体の発行機関の名前（issuer.name）、
+ * 名称（achievement.name）、内容（achievement.description）に使う。
+ * テキストの値（TEXT_VALUE_PATTERN）と同じ決まりで、改行とタブ（LINE_BREAK_OR_TAB）だけを使えるようにしたもの。
+ * - 改行とタブでない制御文字（CONTROL_NOT_LINE_BREAK_OR_TAB）を含まない
+ * - 値の後ろまで効く文字の向きの制御（BIDI_EMBEDDING_OR_ISOLATE）を含まない
+ * - 対になっていないサロゲートを含まない
+ * - 空白、改行とタブ、何も見えない文字（INVISIBLE）のどれでもない文字を 1 つ以上含む
+ * TEXT_VALUE_PATTERN と同じく、先頭の見えない文字、最初の見える文字、残り、の 3 つに分けて読むので、
+ * 合わない値でも、後戻りは値の長さに比例する回数で終わる。
+ */
+const NOT_IN_MULTILINE_TEXT = `${CONTROL_NOT_LINE_BREAK_OR_TAB}${BIDI_EMBEDDING_OR_ISOLATE}`;
+const MULTILINE_LEADING_INVISIBLE_CHAR = `[${LINE_BREAK_OR_TAB}${SPACE_CHARS}${INVISIBLE}]`;
+const MULTILINE_VISIBLE_TEXT_CHAR = `(?:[^${NOT_IN_MULTILINE_TEXT}${SURROGATE}${LINE_BREAK_OR_TAB}${SPACE_CHARS}${INVISIBLE}]|${SURROGATE_PAIR})`;
+const MULTILINE_TEXT_CHAR = `(?:[^${NOT_IN_MULTILINE_TEXT}${SURROGATE}]|${SURROGATE_PAIR})`;
+export const MULTILINE_TEXT_PATTERN = new RegExp(
+  `^${MULTILINE_LEADING_INVISIBLE_CHAR}*${MULTILINE_VISIBLE_TEXT_CHAR}${MULTILINE_TEXT_CHAR}*${PATTERN_END}`,
+);
+
+/**
  * 1 行のテキストの値。
  * z.string().trim() は値を書き換えるので使わず、値は書き換えずに判定する。
  */

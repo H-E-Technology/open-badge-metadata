@@ -22,6 +22,7 @@ import {
   validateMetadata,
   type MicroCredentialDescriptors,
 } from "../src/index.ts";
+import { MULTILINE_TEXT_PATTERN } from "../src/common.ts";
 import {
   minimalDescriptors,
   validCompletionCertificate,
@@ -670,6 +671,47 @@ const badgeCases: [name: string, change: (b: Json) => void, valid: boolean][] = 
     true,
   ],
   [
+    "内容が CRLF、CR、タブ、U+2028、U+2029 を含む",
+    (b) =>
+      (b.credentialSubject.achievement.description = "1 行目\r\n2 行目\r3 行目\t続き\u20284 行目\u20295 行目"),
+    true,
+  ],
+  ["名称が改行で終わる", (b) => (b.credentialSubject.achievement.name = "名称\n"), true],
+  [
+    "名称が絵文字と、結合に使う幅の無い文字（U+200D）を含む",
+    (b) => (b.credentialSubject.achievement.name = "👩\u200d💻 データ分析"),
+    true,
+  ],
+  [
+    "発行機関の名前がアラビア語で、向きの印（U+200F）を含む",
+    (b) => (b.issuer.name = "\u200fجامعة"),
+    true,
+  ],
+  ...(
+    [
+      ["幅の無い空白（U+200B）だけ", "\u200b"],
+      ["点字の空白（U+2800）だけ", "\u2800"],
+      ["ハングルの埋め字（U+3164）だけ", "\u3164"],
+      ["ソフトハイフンと幅の無い空白だけ", "\u00ad\u200b"],
+      ["改行と幅の無い空白だけ", "\n\u200b\n"],
+      ["U+FEFF だけ", "\ufeff"],
+      ["右から左への上書き（U+202E）を含む", "\u202eFDP.exe"],
+      ["左から右への埋め込み（U+202A）を含む", "a\u202ab"],
+      ["向きの分離（U+2066）を含む", "a\u2066b"],
+      ["向きの分離の終わり（U+2069）を含む", "a\u2069b"],
+      ["NUL を含む", "a\u0000b"],
+      ["VT を含む", "a\u000bb"],
+      ["FF を含む", "a\u000cb"],
+      ["DEL を含む", "a\u007fb"],
+      ["U+0085（NEL）を含む", "a\u0085b"],
+      ["対になっていないサロゲートを含む", "a\ud800b"],
+    ] as const
+  ).flatMap(([what, value]): (typeof badgeCases)[number][] => [
+    [`発行機関の名前が${what}`, (b) => (b.issuer.name = value), false],
+    [`名称が${what}`, (b) => (b.credentialSubject.achievement.name = value), false],
+    [`内容が${what}`, (b) => (b.credentialSubject.achievement.description = value), false],
+  ]),
+  [
     "credentialSchema にこのルールの JSON Schema が無い",
     (b) =>
       (b.credentialSchema = b.credentialSchema.filter((s: Json) => s.id !== CREDENTIAL_SCHEMA_URL)),
@@ -1311,6 +1353,134 @@ describe("テキストの値の pattern", () => {
       const times = {
         pattern: elapsed(() => TEXT_VALUE_PATTERN.test(value)),
         validateMetadata: elapsed(() => validateMetadata(microCredentialProfile, descriptors)),
+        validateBadge: elapsed(() => validateBadge(badge)),
+        jsonSchema: elapsed(() => validateBadgeSchema(badge)),
+        jsonSchemaWithFormats: elapsed(() => validateBadgeSchemaWithFormats(badge)),
+      };
+      expect(Object.values(times).every((t) => t < limitMs), JSON.stringify(times)).toBe(true);
+      expect(validateBadge(badge).success).toBe(false);
+      expect(validateBadgeSchema(badge)).toBe(false);
+    });
+  });
+});
+
+describe("複数行のテキストの pattern（発行機関の名前、名称、内容）", () => {
+  /** 改行とタブでない制御文字、値の後ろまで効く文字の向きの制御（docs/storage-rule.md の 8 章） */
+  const notInText = "\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f\\u202a-\\u202e\\u2066-\\u2069";
+  /** 何も見えない文字（docs/storage-rule.md の 4 章） */
+  const invisible =
+    "\\u00ad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f\\u2060-\\u2065\\u206a-\\u206f\\u2800\\u3164\\ufe00-\\ufe0f\\uffa0\\ufff0-\\ufffb";
+  /** 決まりをそのまま書いた形。「見える文字」をどこに当ててもよいので、後戻りが長さの 2 乗になる */
+  const straightforward = new RegExp(
+    `^[^${notInText}]*[^\\s${notInText}${invisible}][^${notInText}]*(?![\\s\\S])`,
+  );
+  const hasLoneSurrogate = (v: string): boolean => /\p{Cs}/u.test(v);
+
+  it("決まりをそのまま書いた形（と、対になっていないサロゲートを落とすこと）と、どの値でも同じ結果になる", () => {
+    const random = seededRandom(72);
+    const chars = [
+      ..."aZ0#-",
+      " ",
+      "\u3000",
+      "\u00a0",
+      "\ufeff",
+      "\u2028",
+      "\u2029",
+      "\t",
+      "\n",
+      "\r",
+      "\u000b",
+      "\u000c",
+      "\u0000",
+      "\u001f",
+      "\u007f",
+      "\u0085",
+      "\u009f",
+      "\u200b",
+      "\u200d",
+      "\u200f",
+      "\u3164",
+      "\u2800",
+      "\u00ad",
+      "\u202a",
+      "\u202e",
+      "\u2066",
+      "\u2069",
+      "例",
+      "😀",
+      "\ud83d",
+      "\ude00",
+    ];
+    const values = Array.from({ length: 20000 }, () => {
+      const length = random(8);
+      let value = "";
+      for (let i = 0; i < length; i++) value += chars[random(chars.length)];
+      return value;
+    });
+    for (const flags of ["", "u"]) {
+      const pattern = new RegExp(MULTILINE_TEXT_PATTERN.source, flags);
+      const expected = new RegExp(straightforward.source, flags);
+      expect(
+        values.filter((v) => pattern.test(v) !== (expected.test(v) && !hasLoneSurrogate(v))),
+      ).toEqual([]);
+    }
+    // 確かめた値の中に、改行を含んで合う値と、合わない値が十分にある
+    const matched = values.filter((v) => MULTILINE_TEXT_PATTERN.test(v));
+    expect(matched.filter((v) => /[\n\r\u2028\u2029]/.test(v)).length).toBeGreaterThan(500);
+    expect(values.length - matched.length).toBeGreaterThan(2000);
+  });
+
+  it("テキストの値の pattern に合う値は、どれも合う", () => {
+    const random = seededRandom(1);
+    const chars = [..."a例😀 \u3000\u200b\u200d\u2800", "\ud83d", "\u202e", "\u0000"];
+    for (let n = 0; n < 5000; n++) {
+      let value = "";
+      for (let i = random(6); i > 0; i--) value += chars[random(chars.length)];
+      if (TEXT_VALUE_PATTERN.test(value)) expect(MULTILINE_TEXT_PATTERN.test(value), value).toBe(true);
+    }
+  });
+
+  it("U+0000〜U+FFFF の Default_Ignorable_Code_Point と空白と改行の文字は、見える文字に数えない", () => {
+    const counted: string[] = [];
+    for (let code = 0; code <= 0xffff; code++) {
+      const c = String.fromCharCode(code);
+      if (!/^[\p{Default_Ignorable_Code_Point}\p{White_Space}]$/u.test(c)) continue;
+      for (const flags of ["", "u"]) {
+        if (new RegExp(MULTILINE_TEXT_PATTERN.source, flags).test(c)) counted.push(`U+${code.toString(16)}`);
+      }
+    }
+    expect(counted).toEqual([]);
+  });
+
+  it("制御文字のうち、使えるのはタブ、LF、CR だけ", () => {
+    const usable: string[] = [];
+    for (let code = 0; code <= 0x9f; code++) {
+      if (code > 0x1f && code < 0x7f) continue;
+      if (MULTILINE_TEXT_PATTERN.test(`a${String.fromCharCode(code)}b`)) usable.push(`U+${code.toString(16)}`);
+    }
+    expect(usable).toEqual(["U+9", "U+a", "U+d"]);
+  });
+
+  describe("長い値でも、判定がすぐ終わる", () => {
+    const n = 100_000;
+    const longValues: [name: string, value: string][] = [
+      ["改行と空白の後に制御文字", `${"\n ".repeat(n / 2)}\u0000`],
+      ["見える文字の後に、向きを上書きする制御", `${"a\n".repeat(n / 2)}\u202e`],
+      ["幅の無い文字と改行だけ", "\u200b\n".repeat(n / 2)],
+      ["絵文字の後に、対になっていないサロゲート", `${"😀".repeat(n / 2)}\ud800`],
+    ];
+    const limitMs = 1000;
+    const elapsed = (f: () => unknown): number => {
+      const start = performance.now();
+      f();
+      return performance.now() - start;
+    };
+
+    it.each(longValues)("%s", (_, value) => {
+      const badge: Json = structuredClone(exampleBadge);
+      badge.credentialSubject.achievement.description = value;
+      const times = {
+        pattern: elapsed(() => MULTILINE_TEXT_PATTERN.test(value)),
         validateBadge: elapsed(() => validateBadge(badge)),
         jsonSchema: elapsed(() => validateBadgeSchema(badge)),
         jsonSchemaWithFormats: elapsed(() => validateBadgeSchemaWithFormats(badge)),
