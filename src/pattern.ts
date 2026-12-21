@@ -23,12 +23,6 @@ export const PATTERN_END = "(?![\\s\\S])";
  */
 export const SPACE_CHARS = " \\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u3000\\ufeff";
 
-/**
- * ECMAScript の正規表現の `\s` と同じ文字の並び（タブ、LF、VT、FF、CR、U+2028、U+2029 と SPACE_CHARS）。
- * `\v` は Java では別の意味になるので、`\x09-\x0d` で書く。
- */
-export const WHITESPACE_CHARS = `\\x09-\\x0d\\u2028\\u2029${SPACE_CHARS}`;
-
 /** 日付（YYYY-MM-DD）。zod の z.iso.date() と同じ値に合う（うるう年の 2 月 29 日を含む） */
 const DATE = [
   "(?:(?:[0-9]{2}(?:[2468][048]|[13579][26]|0[48])|(?:[02468][048]|[13579][26])00)-02-29",

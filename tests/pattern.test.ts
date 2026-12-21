@@ -11,12 +11,12 @@ import {
   toCredentialJsonSchema,
   toJsonSchema,
 } from "../src/index.ts";
+import { MULTILINE_TEXT_PATTERN } from "../src/common.ts";
 import {
   ISO_DATE_PATTERN,
   ISO_DATE_TIME_OFFSET_PATTERN,
   PATTERN_END,
   SPACE_CHARS,
-  WHITESPACE_CHARS,
 } from "../src/pattern.ts";
 
 /*
@@ -94,6 +94,12 @@ const samples = [
     "\ud800",
     "a\udc00",
     "😀\ud800",
+    "\u200b",
+    "\u2800",
+    "a\u0000b",
+    "\u202eFDP.exe",
+    "a\u2066b",
+    "1 行目\n2 行目",
   ]),
 ];
 
@@ -179,9 +185,10 @@ describe("配信する JSON Schema の pattern", () => {
         [ISO_DATE_PATTERN, toFullWidthDigits("2025-04-01")],
         [ISO_DATE_TIME_OFFSET_PATTERN, "2025-04-01T00:00:00Z\n"],
         [ISO_DATE_TIME_OFFSET_PATTERN, toFullWidthDigits("2025-04-01T00:00:00Z")],
-        // 名前と内容（空白でない文字を 1 つ以上）
-        [`[^${WHITESPACE_CHARS}]`, "\ufeff"],
-        [`[^${WHITESPACE_CHARS}]`, "\u3000\n"],
+        // 発行機関の名前、名称、内容（複数行のテキスト）
+        [MULTILINE_TEXT_PATTERN.source, "\ufeff"],
+        [MULTILINE_TEXT_PATTERN.source, "\u3000\n"],
+        [MULTILINE_TEXT_PATTERN.source, "\u0085"],
       ];
       for (const [pattern, value] of cases) {
         const i = patterns.indexOf(pattern);
@@ -195,9 +202,9 @@ describe("配信する JSON Schema の pattern", () => {
 });
 
 describe("pattern の部品", () => {
-  it("WHITESPACE_CHARS は、ECMAScript の \\s と同じ文字に合う（すべての符号位置）", () => {
+  it("SPACE_CHARS とタブ、LF、VT、FF、CR、U+2028、U+2029 は、ECMAScript の \\s と同じ文字に合う（すべての符号位置）", () => {
     const ecma = /^\s$/u;
-    const listed = new RegExp(`^[${WHITESPACE_CHARS}]$`, "u");
+    const listed = new RegExp(`^[\\x09-\\x0d\\u2028\\u2029${SPACE_CHARS}]$`, "u");
     const space = new RegExp(`^[${SPACE_CHARS}]$`, "u");
     for (let cp = 0; cp <= 0x10ffff; cp++) {
       const c = String.fromCodePoint(cp);
