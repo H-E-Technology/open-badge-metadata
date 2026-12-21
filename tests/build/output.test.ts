@@ -162,9 +162,9 @@ describe("package.json の zod", () => {
     peerDependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
-  /** "^4.5.0" の 4.5.0 を [4, 5, 0] にする */
+  /** "^4.5.0" と "4.5.0" の 4.5.0 を [4, 5, 0] にする（CI の下限の検査では devDependencies が "4.5.0" になる） */
   const lowerBound = (range: string | undefined): [number, number, number] => {
-    const match = /^\^(\d+)\.(\d+)\.(\d+)$/.exec(range ?? "");
+    const match = /^\^?(\d+)\.(\d+)\.(\d+)$/.exec(range ?? "");
     expect(match, range).not.toBeNull();
     const [major = 0, minor = 0, patch = 0] = (match ?? []).slice(1).map(Number);
     return [major, minor, patch];
@@ -172,6 +172,7 @@ describe("package.json の zod", () => {
 
   it("利用者の zod を使うため、dependencies ではなく peerDependencies にある", () => {
     expect(manifest.dependencies?.zod).toBeUndefined();
+    expect(manifest.peerDependencies?.zod).toMatch(/^\^/);
     expect(lowerBound(manifest.peerDependencies?.zod)[0]).toBe(4);
   });
 
