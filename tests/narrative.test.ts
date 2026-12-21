@@ -267,6 +267,23 @@ describe("Markdown のエスケープ", () => {
     );
   });
 
+  it("学修成果のリンク先の & に \\ を付け、文字参照として読まれないようにする", () => {
+    expect(outcomeLine("x", "https://example.org/?a=1&amp;b=2")).toBe(
+      "- 表形式のデータを集計できる [x](<https://example.org/?a=1\\&amp;b=2>)",
+    );
+    expect(outcomeLine("x", "https://trusted.example&#64;evil.example/")).toBe(
+      "- 表形式のデータを集計できる [x](<https://trusted.example\\&#64;evil.example/>)",
+    );
+  });
+
+  it("名前の後ろに続ける URL の & には \\ を付けない（自動リンクでは文字参照が効かない）", () => {
+    const narrative = toCriteriaNarrative({
+      ...minimalDescriptors,
+      prerequisites: [{ description: { ja: "統計" }, url: "https://example.org/?a=1&amp;b=2" }],
+    });
+    expect(narrative).toContain("- 統計 <https://example.org/?a=1&amp;b=2>");
+  });
+
   it("名前の後ろに続ける URL も <> で囲む", () => {
     const narrative = toCriteriaNarrative({
       ...minimalDescriptors,

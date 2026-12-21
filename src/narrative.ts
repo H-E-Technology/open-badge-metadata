@@ -18,7 +18,8 @@ import type {
  * 食い違っていないかは、この関数の出力と比べて確かめる。
  *
  * ⚠️ 区分や数値を本文にするときの言い回しは仮のもの（docs/storage-rule.md の 6 章）。
- * 数値の書き方は formatNumber() に、テキストの値のエスケープは escapeMarkdown() にまとめている。
+ * 数値の書き方は formatNumber() に、テキストの値のエスケープは escapeMarkdown() に、
+ * URL の書き方は autolink() と linkDestination() にまとめている。
  */
 
 /** 見出し。名前と並び順はガイドライン 3.0 の記載例に合わせている */
@@ -177,12 +178,21 @@ export function renderText(text: LocalizedText): string {
 }
 
 /**
- * URL を本文に入れるときは `<URL>` の形にする（Markdown の自動リンク）。
+ * 名前の後ろに続ける URL は `<URL>` の形にする（Markdown の自動リンク）。
  * URL の中の `[` `]` `(` `)` が Markdown のリンクとして読まれないようにするため。
- * 自動リンクの中ではバックスラッシュエスケープが効かないので、URL は escapeMarkdown() を通さない。
+ * 自動リンクの中ではバックスラッシュエスケープも文字参照も効かないので、URL は書き換えずに入れる。
  * URL に空白や `<` `>` が無いことは、検証（HttpUrl）で確かめている。
  */
 const autolink = (url: string): string => `<${url}>`;
+
+/**
+ * 学修成果のリンク先（`[名前](<URL>)` の `<URL>`）にする（docs/storage-rule.md の 6 章）。
+ * リンク先では文字参照（`&sol;`、`&#64;`、`&amp;` など）が効き、表示されるリンク先が構造化データの URL と
+ * 別の URL（別のホスト）になるので、`&` の前に `\` を付ける。リンク先ではバックスラッシュエスケープが効く。
+ * URL に `\`、`<`、`>`、空白は無い（HttpUrl）ので、ほかの文字はそのまま書く。
+ * 例: "https://example.org/?a=1&amp;b=2" → "<https://example.org/?a=1\&amp;b=2>"
+ */
+const linkDestination = (url: string): string => `<${url.replaceAll("&", "\\&")}>`;
 
 const withUrl = (text: string, url: string | undefined): string =>
   url === undefined ? text : `${text} ${autolink(url)}`;
@@ -257,7 +267,7 @@ export function toCriteriaNarrative(d: MicroCredentialDescriptors): string {
         const text = renderText(o.description);
         return o.alignment === undefined
           ? `- ${text}`
-          : `- ${text} [${escapeMarkdown(o.alignment.targetName)}](${autolink(o.alignment.targetUrl)})`;
+          : `- ${text} [${escapeMarkdown(o.alignment.targetName)}](${linkDestination(o.alignment.targetUrl)})`;
       }),
     ],
     [
