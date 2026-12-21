@@ -65,3 +65,4 @@ OB 3.0 の仕様は、どちらも CORS の制限なしで公開することを�
 
 - 公開先: npm（`@h-e-technology` スコープ）か GitHub Packages か
 - ライセンス: 仮に MIT にしている
+- zod: `peerDependencies`（`^4.5.0`）にしている。zod の文書（[ライブラリの作者向け](https://zod.dev/library-authors)）が、zod の上に作るライブラリは利用者の zod を使えるよう `peerDependencies` に入れることを勧めているため。下限は、検査（`pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm test:build`）がすべて通る最も古い版で、4.4 では `z.iso.datetime` の判定が違うため通らない。範囲を変えるときは、CI の「check (zod の下限)」が新しい下限で通ることを確かめる

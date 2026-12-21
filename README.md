@@ -23,8 +23,10 @@ Open Badges 3.0 のバッジに入れるマイクロクレデンシャルの記�
 パッケージの公開先は未決で、まだ公開していません。
 
 ```bash
-pnpm add @h-e-technology/open-badge-metadata
+pnpm add @h-e-technology/open-badge-metadata zod
 ```
+
+zod は `peerDependencies`（`^4.5.0`）なので、利用する側で入れます。公開している zod のスキーマ（`LocalizedText`、`MicroCredentialDescriptors` など）と `ProfileDefinition` は、利用する側の zod のスキーマとそのまま組み合わせられます。検査は zod 4.5.0（範囲の下限）と、ロックファイルの版の両方で通しています。配信している JSON Schema はロックファイルの版の zod で作っており、下限の版で作っても同じになることを CI で確かめています。
 
 ```ts
 import {
