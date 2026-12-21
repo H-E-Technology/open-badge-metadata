@@ -43,6 +43,6 @@ Open Badges 3.0 の仕様（https://www.imsglobal.org/spec/ob/v3p0/）の IPR an
 
 ## 配信中のものとの比較と更新のしかた
 
-1EdTech は同じ URL のまま中身を書き換えることがある。`pnpm check:upstream`（`scripts/check-upstream.ts`）が、ここにある写しと上の npm のパッケージの写しを配信中のものと比べ、違えば失敗する。GitHub Actions の `Upstream`（`.github/workflows/upstream.yml`）が、これを週に 1 回と手動で走らせる。
+1EdTech は同じ URL のまま中身を書き換えることがある。`pnpm check:upstream`（`scripts/check-upstream.ts`）が、ここにある写しと上の npm のパッケージの写しを配信中のものと比べ、違えば失敗する。取りに行く先が応答しないときは、1 つの URL につき 30 秒で「取得できない」として失敗する。GitHub Actions の `Upstream`（`.github/workflows/upstream.yml`）が、これを週に 1 回と手動で走らせる。
 
 写しを更新するときは、取得元から取り直して置き換え、上の取得日、ヘッダー、SHA-256 を書き換える。`tests/vendor.test.ts` が、ここにあるファイルの SHA-256 とこの README の値が一致するかを確かめる。npm のパッケージの写しが配信中のものと違ってきたら、そのコンテキストもここに置き、`tests/jsonld.test.ts` でこの写しを使うようにする。
