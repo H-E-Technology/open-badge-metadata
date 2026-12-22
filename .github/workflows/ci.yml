@@ -35,3 +35,33 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       - run: pnpm test:build
+
+  # zod は peerDependencies なので、利用者の zod はロックファイルの版と違いうる。
+  # peerDependencies の範囲の下限の zod でも同じ検査を通し、配信する JSON（JSON Schema・コンテキスト・照合用データ）が
+  # ロックファイルの版の zod で作ったものと同じになることを確かめる
+  zod-lower-bound:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: check (zod の下限)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build && cp -r dist "$RUNNER_TEMP/dist-lockfile"
+      - name: peerDependencies の下限の zod を入れる
+        run: |
+          version="$(node -p 'require("./package.json").peerDependencies.zod.replace(/^\^/, "")')"
+          pnpm add --save-dev "zod@$version"
+          node -p '"zod " + require("zod/package.json").version'
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm test:build
+      - name: 配信する JSON が、ロックファイルの版の zod で作ったものと同じ
+        run: |
+          diff -r "$RUNNER_TEMP/dist-lockfile/schemas" dist/schemas
+          diff -r "$RUNNER_TEMP/dist-lockfile/rule" dist/rule
