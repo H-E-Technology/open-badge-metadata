@@ -15,6 +15,7 @@ import {
   toCredentialJsonSchema,
   toJsonSchema,
 } from "../../src/index.ts";
+import { sitePathSegments } from "../../scripts/published.ts";
 
 /*
  * ビルドの出力を確かめる。pnpm build と scripts/build-site.ts の後に動かす（pnpm test:build）。
@@ -58,11 +59,8 @@ describe("dist/schemas/", () => {
 });
 
 describe("site/", () => {
-  /** GitHub Pages のルートは /<リポジトリ名>/ なので、URL のパスの 1 つ目を除いた残りが site/ の中の置き場所 */
-  const sitePathOf = (url: string): string => {
-    const [, , ...rest] = new URL(url).pathname.split("/");
-    return join(site, ...rest);
-  };
+  /** URL に当たる site/ の中の置き場所 */
+  const sitePathOf = (url: string): string => join(site, ...sitePathSegments(url));
 
   it("公開する URL は、RULE_BASE_URL の下にある", () => {
     for (const [url] of published) expect(url.startsWith(`${RULE_BASE_URL}/`)).toBe(true);

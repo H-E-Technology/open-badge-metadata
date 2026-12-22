@@ -95,6 +95,7 @@ pnpm test:build   # site/ を作り、dist/ と site/ の中身、package.json �
 ## 文書
 
 - [docs/prior-art.md](docs/prior-art.md): 先行事例の調査
+- [docs/releasing.md](docs/releasing.md): 版の決まりと、新しい版を出す手順（変更履歴は [CHANGELOG.md](CHANGELOG.md)）
 - [docs/storage-rule.md](docs/storage-rule.md): マイクロクレデンシャル記述子の格納ルール（案）
 - [docs/open-questions.md](docs/open-questions.md): まだ決めていないこと
 - [docs/slides/storage-rule.md](docs/slides/storage-rule.md): 説明用のスライド（Marp）

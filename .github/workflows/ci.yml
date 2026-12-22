@@ -65,3 +65,24 @@ jobs:
         run: |
           diff -r "$RUNNER_TEMP/dist-lockfile/schemas" dist/schemas
           diff -r "$RUNNER_TEMP/dist-lockfile/rule" dist/rule
+
+  # 公開した版のファイル（published/<ルール>/<版>/ の下）は、追加だけを許す（docs/releasing.md）。
+  # PR では PR の基のコミット、main への push では push の前のコミットと比べる
+  published-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    name: 公開した版のファイル
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: 公開した版のファイルが、変更・削除されていない
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # ブランチを作った push では、比べる前のコミットが無い（0 が並ぶ）
+          if [ -z "${BASE//0/}" ]; then echo "比べる前のコミットがありません"; exit 0; fi
+          node scripts/check-published.ts "$BASE"
