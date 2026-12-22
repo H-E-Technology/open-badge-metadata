@@ -53,6 +53,7 @@
     "commonmark": "^0.31.2",
     "jsonld": "^9.0.0",
     "typescript": "^7.0.2",
+    "typescript6": "npm:typescript@6.0.3",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },

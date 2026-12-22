@@ -89,12 +89,15 @@ pnpm install
 pnpm typecheck
 pnpm test
 pnpm build        # dist/ に JS・型・JSON Schema を出す
-pnpm test:build   # site/ を作り、dist/ と site/ の中身、package.json の exports、パッケージに入る .map の参照先を確かめる（pnpm build の後）
+pnpm test:build   # site/ を作り、dist/ と site/ の中身、package.json の exports、パッケージに入る .map の参照先、型定義を TypeScript 6 でも読めることを確かめる（pnpm build の後）
 ```
+
+署名付きのバッジを 1EdTech の検証ツールのソースで確かめる手順（Docker を使う。CI では動かさない）は [docs/production-readiness.md](docs/production-readiness.md) にあります。
 
 ## 文書
 
 - [docs/prior-art.md](docs/prior-art.md): 先行事例の調査
 - [docs/storage-rule.md](docs/storage-rule.md): マイクロクレデンシャル記述子の格納ルール（案）
 - [docs/open-questions.md](docs/open-questions.md): まだ決めていないこと
+- [docs/production-readiness.md](docs/production-readiness.md): 本番の発行で使う前の確認（署名したバッジの検証の結果と手順）
 - [docs/slides/storage-rule.md](docs/slides/storage-rule.md): 説明用のスライド（Marp）
