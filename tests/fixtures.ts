@@ -1,4 +1,5 @@
 import {
+  AssessmentMethod,
   narrativeTestVectors,
   type CompletionCertificateMetadata,
   type EuMicrocredentialMetadata,
@@ -20,6 +21,59 @@ export const validDescriptorsNarrative: string = vector("記載例").narrative;
 
 /** 必須の記述子だけを持つ構造化データ */
 export const minimalDescriptors: MicroCredentialDescriptors = vector("必須の記述子だけ").descriptors;
+
+const ASSESSMENT_METHODS = AssessmentMethod.options;
+
+/**
+ * 構造化データの配列ごとに、i 番目の要素を作る。同じ配列の要素は、どれも違う中身になる。
+ * 学修成果は、要素の中にも空白ノード（alignment）を持つ。評価の方法は、語彙の 9 区分を順に使い、10 件目からは説明を付ける
+ */
+export const ARRAY_ITEMS = {
+  learningOutcomes: (i: number) => ({
+    description: { ja: `学修成果 ${i}`, en: `Learning outcome ${i}` },
+    alignment: {
+      type: ["Alignment" as const],
+      targetName: `スキル標準 ${i}`,
+      targetUrl: `https://example.org/skills/${i}?a=1&b=2`,
+      targetCode: `S-${i}`,
+    },
+  }),
+  languages: (i: number) => `ja-x-r${i}`,
+  assessments: (i: number) => ({
+    method: ASSESSMENT_METHODS[i % ASSESSMENT_METHODS.length] ?? "other",
+    ...(i < ASSESSMENT_METHODS.length ? {} : { description: { ja: `評価 ${i}` } }),
+  }),
+  external: (i: number) => ({ name: { ja: `認証機関 ${i}` }, url: `https://example.org/qa/${i}` }),
+  levels: (i: number) => ({ framework: `枠組み ${i}`, value: `${i}` }),
+  recognitions: (i: number) => ({ kind: "credit" as const, scheme: "UCTS", amount: i + 1 }),
+  prerequisites: (i: number) => ({ description: { ja: `前提条件 ${i}` } }),
+  stackableInto: (i: number) => ({
+    name: { ja: `積み上げ先 ${i}` },
+    url: `https://example.org/stack/${i}`,
+  }),
+} as const;
+
+/** 構造化データの配列の名前。external は qualityAssurance.external */
+export type ArrayName = keyof typeof ARRAY_ITEMS;
+export const ARRAY_NAMES = Object.keys(ARRAY_ITEMS) as ArrayName[];
+
+/** 構造化データの中の、name の配列 */
+export const arrayIn = (descriptors: any, name: ArrayName): unknown[] =>
+  name === "external" ? descriptors.qualityAssurance.external : descriptors[name];
+
+/** 必須の記述子だけの構造化データに、names の配列をそれぞれ n 件で入れたもの */
+export function descriptorsWithItems(
+  names: readonly ArrayName[],
+  n: number,
+): MicroCredentialDescriptors {
+  const descriptors: any = structuredClone(minimalDescriptors);
+  for (const name of names) {
+    const items = Array.from({ length: n }, (_, i) => ARRAY_ITEMS[name](i));
+    if (name === "external") descriptors.qualityAssurance.external = items;
+    else descriptors[name] = items;
+  }
+  return descriptors;
+}
 
 /**
  * http と https 以外のスキームの URL を入れた構造化データ。

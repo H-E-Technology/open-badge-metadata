@@ -8,6 +8,7 @@ import {
   ParticipationMode,
   Quantity,
   TextValue,
+  withoutDuplicateItems,
 } from "../common.ts";
 import { PATTERN_END } from "../pattern.ts";
 import { defineProfile, type ProfileMetadata } from "../profile.ts";
@@ -28,16 +29,19 @@ import { defineProfile, type ProfileMetadata } from "../profile.ts";
 export const DESCRIPTORS_TYPE = "MicroCredentialDescriptors";
 
 /**
- * type の配列。決まった値 1 つだけを、1 回以上書く（["Alignment"] など）。
+ * type の配列。決まった値 1 つだけを書く（["Alignment"] など）。
  * ほかの値（"Other" など）は、JSON-LD のコンテキストに定義が無いと、署名の前処理
  * （JSON-LD としての処理）で失敗するか、処理系によっては相対 IRI として扱われ、
  * 発行した側の意図と違う型になる。そのため、ほかの値は並べられない。
- * JSON Schema では items の const と minItems で同じ決まりを確かめる。
+ * ほかの配列と同じく、同じ値を重ねて書くこともできない（withoutDuplicateItems()）。
+ * JSON Schema では items の const、minItems、uniqueItems で同じ決まりを確かめる。
  */
 function typeOf<const T extends string>(value: T) {
-  return z
-    .array(z.literal(value, { error: `type には ${value} だけを書いてください` }))
-    .min(1, { error: `type に ${value} を書いてください` });
+  return withoutDuplicateItems(
+    z
+      .array(z.literal(value, { error: `type には ${value} だけを書いてください` }))
+      .min(1, { error: `type に ${value} を書いてください` }),
+  );
 }
 
 /*
@@ -126,20 +130,25 @@ const NONE_RECOGNITION = {
 /**
  * 項目名の打ち間違いを見逃さないよう、決まりに無い項目は通さない（strictObject）。
  * 選択の配列は、値が無ければ項目ごと省く。空の配列は通さない。
+ * どの配列も、同じ内容の要素を重ねて書けない（withoutDuplicateItems()。languages は大文字小文字も無視する）。
+ * 配列の順は、JSON-LD では意味を持たない（コンテキストで順序の無い集合にしている。src/context.ts）。
+ * 表示の順は、署名される criteria.narrative の文章が固定する。
  */
 export const MicroCredentialDescriptors = z.strictObject({
   type: typeOf(DESCRIPTORS_TYPE),
 
   /** 学修成果（必須） */
-  learningOutcomes: z
-    .array(
-      z.strictObject({
-        description: LocalizedText,
-        /** スキル標準などへの対応 */
-        alignment: Alignment.optional(),
-      }),
-    )
-    .min(1),
+  learningOutcomes: withoutDuplicateItems(
+    z
+      .array(
+        z.strictObject({
+          description: LocalizedText,
+          /** スキル標準などへの対応 */
+          alignment: Alignment.optional(),
+        }),
+      )
+      .min(1),
+  ),
 
   /** 授業言語（選択）。同じ言語（大文字小文字を無視して比べる）を重ねない */
   languages: z
@@ -177,96 +186,102 @@ export const MicroCredentialDescriptors = z.strictObject({
     .describe("学習量。contactHours は totalHours 以下（JSON Schema では確かめない）"),
 
   /** 評価の方法（必須） */
-  assessments: z
-    .array(
-      z.strictObject({
-        method: AssessmentMethod,
-        description: LocalizedText.optional(),
-      }),
-    )
-    .min(1),
+  assessments: withoutDuplicateItems(
+    z
+      .array(
+        z.strictObject({
+          method: AssessmentMethod,
+          description: LocalizedText.optional(),
+        }),
+      )
+      .min(1),
+  ),
 
   /** 質保証（必須）。内部質保証は必ず書く。第三者による評価・認証があれば external に書く */
   qualityAssurance: z.strictObject({
     internal: NamedReference,
-    external: z.array(NamedReference).min(1).optional(),
+    external: withoutDuplicateItems(z.array(NamedReference).min(1)).optional(),
   }),
 
   /** レベル（選択） */
-  levels: z
-    .array(
-      z.strictObject({
-        /** 枠組みの名前 */
-        framework: TextValue,
-        /** その枠組みでの値 */
-        value: TextValue,
-        url: HttpUrl.optional(),
-      }),
-    )
-    .min(1)
-    .optional(),
+  levels: withoutDuplicateItems(
+    z
+      .array(
+        z.strictObject({
+          /** 枠組みの名前 */
+          framework: TextValue,
+          /** その枠組みでの値 */
+          value: TextValue,
+          url: HttpUrl.optional(),
+        }),
+      )
+      .min(1),
+  ).optional(),
 
   /** 証明書（選択） */
   certification: LocalizedText.optional(),
 
   /** 単位／その他の認定（必須）。単位もポイントも出ない講座は kind: "none" を 1 件だけ入れる */
-  recognitions: z
-    .array(
-      z
-        .strictObject({
-          kind: RecognitionKind,
-          /** 単位やポイントの制度名。v1 では自由記述。amount を書くときは必須 */
-          scheme: TextValue.optional(),
-          amount: Quantity.positive().optional(),
-          description: LocalizedText.optional(),
-        })
-        // 制度名の無い数値は、文章で何の数か分からない（docs/storage-rule.md の 4 章）
-        .refine((r) => r.amount === undefined || r.scheme !== undefined, {
-          message: "amount を書くときは、制度名（scheme）も書いてください",
-          path: ["scheme"],
-        })
-        // refine は JSON Schema に出ないので、同じ決まりを JSON Schema の書き方で足す
-        .meta({ dependentRequired: { amount: ["scheme"] } }),
-    )
-    .min(1)
-    .refine((items) => !items.some((r) => r.kind === "none") || items.length === 1, {
-      message: 'kind が "none" のときは、ほかの認定と並べず 1 件だけにしてください',
-    })
-    .refine(
-      (items) =>
-        items.every((r) => r.kind !== "none" || (r.scheme === undefined && r.amount === undefined)),
-      { message: 'kind が "none" のときは、scheme と amount を書かないでください' },
-    )
-    .meta({
-      allOf: [
-        { if: { contains: NONE_RECOGNITION }, then: { maxItems: 1 } },
-        {
-          not: {
-            contains: {
-              ...NONE_RECOGNITION,
-              anyOf: [
-                { type: "object", required: ["scheme"] },
-                { type: "object", required: ["amount"] },
-              ],
+  recognitions: withoutDuplicateItems(
+    z
+      .array(
+        z
+          .strictObject({
+            kind: RecognitionKind,
+            /** 単位やポイントの制度名。v1 では自由記述。amount を書くときは必須 */
+            scheme: TextValue.optional(),
+            amount: Quantity.positive().optional(),
+            description: LocalizedText.optional(),
+          })
+          // 制度名の無い数値は、文章で何の数か分からない（docs/storage-rule.md の 4 章）
+          .refine((r) => r.amount === undefined || r.scheme !== undefined, {
+            message: "amount を書くときは、制度名（scheme）も書いてください",
+            path: ["scheme"],
+          })
+          // refine は JSON Schema に出ないので、同じ決まりを JSON Schema の書き方で足す
+          .meta({ dependentRequired: { amount: ["scheme"] } }),
+      )
+      .min(1)
+      .refine((items) => !items.some((r) => r.kind === "none") || items.length === 1, {
+        message: 'kind が "none" のときは、ほかの認定と並べず 1 件だけにしてください',
+      })
+      .refine(
+        (items) =>
+          items.every((r) => r.kind !== "none" || (r.scheme === undefined && r.amount === undefined)),
+        { message: 'kind が "none" のときは、scheme と amount を書かないでください' },
+      )
+      .meta({
+        allOf: [
+          { if: { contains: NONE_RECOGNITION }, then: { maxItems: 1 } },
+          {
+            not: {
+              contains: {
+                ...NONE_RECOGNITION,
+                anyOf: [
+                  { type: "object", required: ["scheme"] },
+                  { type: "object", required: ["amount"] },
+                ],
+              },
             },
           },
-        },
-      ],
-    }),
+        ],
+      }),
+  ),
 
   /** （受講）前提条件（選択） */
-  prerequisites: z
-    .array(
-      z.strictObject({
-        description: LocalizedText,
-        url: HttpUrl.optional(),
-      }),
-    )
-    .min(1)
-    .optional(),
+  prerequisites: withoutDuplicateItems(
+    z
+      .array(
+        z.strictObject({
+          description: LocalizedText,
+          url: HttpUrl.optional(),
+        }),
+      )
+      .min(1),
+  ).optional(),
 
   /** 積み上げ可能性（選択）。積み上げ先を書く */
-  stackableInto: z.array(NamedReference).min(1).optional(),
+  stackableInto: withoutDuplicateItems(z.array(NamedReference).min(1)).optional(),
 });
 
 export const microCredentialProfile = defineProfile({

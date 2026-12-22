@@ -53,11 +53,13 @@
 
 補足:
 
-- オブジェクトには `type` を持たせ、`["MicroCredentialDescriptors"]` にする。`type` の配列には `MicroCredentialDescriptors` だけを書ける（同じ値を重ねてもよい）。ほかの値（`"Other"`、`"https://example.org/Other"`、`"Achievement"` など）は並べられない。コンテキストに定義の無い語は、署名の前処理（JSON-LD としての処理）で失敗するか、処理系によっては相対 IRI として扱われ、発行した側の意図と違う型になるためである。JSON Schema では `items` の `const` と `minItems: 1` で同じ決まりを確かめる。
+- オブジェクトには `type` を持たせ、`["MicroCredentialDescriptors"]` にする。`type` の配列には `MicroCredentialDescriptors` だけを 1 つ書ける（ほかの配列と同じく、同じ値は重ねられない）。ほかの値（`"Other"`、`"https://example.org/Other"`、`"Achievement"` など）は並べられない。コンテキストに定義の無い語は、署名の前処理（JSON-LD としての処理）で失敗するか、処理系によっては相対 IRI として扱われ、発行した側の意図と違う型になるためである。JSON Schema では `items` の `const`、`minItems: 1`、`uniqueItems` で同じ決まりを確かめる。
 - 表に無い項目名は使えない。項目名の打ち間違いを検証で見つけるためである。
-- `alignment`（学修成果の `alignment` と、バッジ本体の `achievement.alignment`）には、OB 3.0 の `Alignment` が定める `type`、`targetName`、`targetUrl`、`targetCode`、`targetDescription`、`targetFramework`、`targetType` だけを書ける。`type` は `["Alignment"]` にし（`Alignment` だけを書ける。ほかの値は、構造化データの `type` と同じ理由で並べられない）、`targetName` と `targetUrl` は必須である。ほかの項目は OB 3.0 の JSON-LD コンテキストに定義が無く、署名の前処理（JSON-LD としての処理）で失敗するか、処理系によっては黙って捨てられて署名の対象から外れる。JSON Schema では `additionalProperties: false` で同じ決まりを確かめる。
+- `alignment`（学修成果の `alignment` と、バッジ本体の `achievement.alignment`）には、OB 3.0 の `Alignment` が定める `type`、`targetName`、`targetUrl`、`targetCode`、`targetDescription`、`targetFramework`、`targetType` だけを書ける。`type` は `["Alignment"]` にし（`Alignment` だけを 1 つ書ける。ほかの値は、構造化データの `type` と同じ理由で並べられない）、`targetName` と `targetUrl` は必須である。ほかの項目は OB 3.0 の JSON-LD コンテキストに定義が無く、署名の前処理（JSON-LD としての処理）で失敗するか、処理系によっては黙って捨てられて署名の対象から外れる。JSON Schema では `additionalProperties: false` で同じ決まりを確かめる。
 - `alignment` の `targetType` は、OB 3.0 の `AlignmentTargetType` の値に限る。決まった値（`ceasn:Competency`、`ceterms:Credential`、`CFItem`、`CFRubric`、`CFRubricCriterion`、`CFRubricCriterionLevel`、`CTDL`。大文字小文字を区別する）か、`ext:` で始まる拡張の値（`ext:` の後に、ASCII の英数字、`.`、`-`、`_` を 1 文字以上続ける。例: `ext:Level`）を書く。OB 3.0 本体の JSON Schema は、バッジ本体の `achievement.alignment` の `targetType` を確かめるが、構造化データの中の `alignment` は見ないので、このルールで確かめる。OB 3.0 本体の JSON Schema の拡張の値の `pattern`（`(ext:)[a-z|A-Z|0-9|.|-|_]+`）は先頭に `^` が無く、`ext:` を含む値ならどれでも合う。このルールは値全体を確かめ、文字クラスに書かれた `|` は書き損じと読んで使えないことにしている。この決まりに合う値は、どれも OB 3.0 本体の JSON Schema でも通る。JSON Schema では `anyOf`（`enum` と `pattern`）で同じ決まりを確かめる。
 - 選択の配列は、値が無ければ項目ごと省く。空の配列は使えない。
+- 配列の順は、JSON-LD では意味を持たない。このルールのコンテキストは、配列を順序の無い集合（コンテナなし）として定義している（5 章）。表示の順は、6 章の文章（`criteria.narrative`）の順で、文章は署名の対象に入るので、署名した後で配列だけを並べ替えたバッジは、文章と一致しなくなり、`validateBadge()` で落ちる（8 章）。順序そのものに意味を持つ配列は無い（授業言語の順も、学修成果の順も、表示の順である）。
+- どの配列にも、同じ内容の要素を重ねて書けない（`languages`、`type`、`learningOutcomes`、`assessments`、`qualityAssurance.external`、`levels`、`recognitions`、`prerequisites`、`stackableInto`、`alignment` の `type`）。要素の比べ方は、オブジェクトのキーの順を無視し、テキストの言語タグの大文字小文字を無視する（`{ "ja": "統計" }` と `{ "JA": "統計" }` は同じ）。集合として JSON-LD にすると、同じ文字列は RDF で 1 つに畳まれ（`["ja", "en", "ja"]` と `["ja", "en"]` は同じ RDF になる）、同じ内容のオブジェクトは見分けのつかない空白ノードになる。言語タグは JSON-LD の処理で小文字になるので、大文字小文字だけが違うテキストも同じ値になる。署名で区別できない書き方を残さないためである。中身の一部が同じ要素（説明が同じで `alignment` が違う学修成果、方法が同じで説明が違う評価など）は重ならないので、書ける。
 - URL の項目（`alignment.targetUrl`、`qualityAssurance` の `url`、`levels[].url`、`prerequisites[].url`、`stackableInto[].url`）は、スキームが `http` か `https`（小文字）の URL に限る。`javascript:` や `data:` などは使えない。`criteria.narrative` は Markdown として表示されるので、押せるリンクになる URL を限り、6 章の `<URL>` の形で途中が切れないようにするためである。
 - このルールの記述子ではないが、ほかのプロファイルの組織の識別子（`eu-microcredential` の `awardingBody[].id` と `qualityAssurance.body.id`、`completion-certificate` の `provider.id`）は、スキームが `http`、`https`、`did`、`urn`（小文字）のものに限る。`did:` は OB 3.0 の発行者で使われる DID（`did:<メソッド名>:…`、メソッド名は小文字の英数字）、`urn:` は法人番号などの URN（`urn:<名前空間>:…`）に使う。`javascript:` や `data:` などは使えない。
 - URL の項目と組織の識別子は、RFC 3986 の URI の形で書く。使える文字は ASCII の英数字、`-._~!$&'()*+,;=:@/?#`、`[`、`]`、`%XX`（`XX` は 16 進数 2 桁）だけである。`#`（フラグメントの区切り）は 1 つだけ、`[` と `]` は IPv6 アドレスのホストを囲むときだけ使える。ASCII でない文字（日本語のドメイン名やパスなど）、空白、制御文字（U+0000〜U+001F、U+007F〜U+009F）、`<`、`>`、`\`、`"`、`{`、`}`、`|`、`^`、`` ` `` は、そのままでは使えないので、`%XX`（UTF-8 のバイトごと）で書く。日本語のドメイン名は `xn--` で始まる形（Punycode）で書く。`http://` と `https://` の後のホストは空にできない。ユーザー情報（`https://ユーザー@ホスト/`、`https://ユーザー:パスワード@ホスト/`）は書けない。`https://信頼できる名前@別のホスト/` のように、先頭の文字と違うホストに行くリンクを作れ、URL に書いたパスワードがバッジに残り続けるためである。WHATWG URL Standard も、ユーザー情報のある文字列を正しい URL の文字列としていない。`@` は、パス、クエリ、フラグメントの中では使える。JSON Schema の `format: "uri"` で落ちる値を、この決まりは通さない。
@@ -78,6 +80,7 @@
 - `languages` には、同じ言語を重ねて書かない。大文字小文字を無視して比べる（`["ja", "JA"]` も重複）。
 - `learnerEffort.contactHours`（授業時間）は、`totalHours`（総学習時間）以下にする。
 - 上の 3 つのうち、このルールの JSON Schema で確かめるのは、`languages` に書かれたとおりに同じ値が重なること（`uniqueItems`）だけである。大文字小文字を無視した比較と、2 つの項目の値の比較は JSON Schema で書けないので、`validateMetadata()` と `validateBadge()` だけが確かめる。
+- 配列の要素の重なり（上の「同じ内容の要素」）は、JSON Schema では `uniqueItems` で確かめる。`uniqueItems` はキーの順を無視して比べるが、言語タグの大文字小文字は区別するので、大文字小文字だけが違うテキストを持つ要素の重なりは、`validateMetadata()` と `validateBadge()` だけが確かめる。
 - フレームワークは、質保証の記述子に「本フレームワークに準拠していること」を書くよう求めている。これはガイドライン 3.0 どおり `achievement.alignment` にフレームワークの名前と URL を入れることで示し、ここには重ねて持たない。
 
 ### OB 3.0 本体の項目を使わない理由
@@ -110,17 +113,20 @@ OB 3.0 の拡張用とこのルールのコンテキストは、3 番目以降�
 
 | ファイル | 役割 |
 | --- | --- |
-| `context.json` | JSON-LD コンテキスト。足す項目名は `microCredentialDescriptors` の 1 つだけで、その中の項目名は、この項目の中だけで効く定義にしている |
+| `context.json` | JSON-LD コンテキスト。足す項目名は `microCredentialDescriptors` の 1 つだけで、その中の項目名は、この項目の中だけで効く定義にしている。配列はコンテナを付けず、順序の無い集合にしている（下記） |
 | `schema.json` | バッジ全体に当てる JSON Schema（Draft 2019-09）。8 章で確かめることを、JSON Schema で書けるかぎり確かめる |
 | `test-vectors.json` | 構造化データと、そこから作られる文章の組。TypeScript 以外で文章の生成を実装するときに、結果を突き合わせる。`descriptorsJson`（構造化データを JSON で書いたテキスト）がある例は、そのテキストを JSON として読んだものから文章を作る。`90.0` のような数値の書き方は、JSON に書き出すと残らないためである |
 
 ビルドすると `dist/rule/microcredential/v1/` にできる。公開先の URL と同じ並びにしている。
+
+コンテキストでは、配列の項目に `@container` を付けない（`@list` にしない）。`@list`（RDF のリスト）にすると、要素がオブジェクトの配列は、互いに見分けのつかない空白ノード（リストの節）の連なりになり、要素が 4 つ以上になると、JSON-LD の処理系の既定の上限のまま RDF の正規化（署名の前処理。RDFC-1.0）が止まる。jsonld.js（rdf-canonize の `maxWorkFactor: 1`）では「Maximum deep iterations exceeded」で失敗し、`eddsa-rdfc-2022` の署名も検証もできない。上限は処理系ごとの設定で、検証する側の設定は発行する側が決められないので、上限を上げることでは解決しない。集合にすると、要素は中身で見分けられるので、要素の数によらず既定の上限のまま正規化できる（8 章）。配列の順は署名の対象に入らないが、表示の順は署名される `criteria.narrative` が固定する（4 章）。
 
 `schema.json` は、同じバッジに `validateBadge()` と同じ結果を返す。ただし、次の決まりは JSON Schema では確かめない。
 
 - `criteria.narrative` が、構造化データから作った文章と一致すること。TypeScript 以外で実装するときは、`test-vectors.json` で文章の生成を突き合わせる。
 - URL の項目と組織の識別子が、WHATWG URL（`URL.canParse()`）で読めること（4 章）。RFC 3986 の URI の形は `pattern` で確かめるので、`format: "uri"` を確かめる検証ツールでも、確かめない検証ツールでも、結果は同じになる。
 - テキストのキーと `languages` の値を、大文字小文字を無視して比べた重複（4 章）。`languages` に書かれたとおりに同じ値が重なることは、`uniqueItems` で確かめる。
+- 配列の要素の重なりのうち、テキストの言語タグの大文字小文字だけが違うもの（4 章）。ほかの重なり（キーの順だけが違うものを含む）は、`uniqueItems` で確かめる。
 - `learnerEffort.contactHours` が `totalHours` 以下であること（4 章）。
 
 プロファイルの JSON Schema（`dist/schemas/<id>.json`）も、同じ構造化データに `validateMetadata()` と同じ結果を返す。ただし、上の決まりのうち、そのプロファイルの項目にかかるもの（文章との一致を除く）と、次の決まりは JSON Schema では確かめない。
@@ -128,7 +134,7 @@ OB 3.0 の拡張用とこのルールのコンテキストは、3 番目以降�
 - `completion-certificate` の受講期間（`period`）で、`startDate` が `endDate` 以前であること。
 - `completion-certificate` の修了日（`completedOn`）が、受講期間の開始日（`period.startDate`）以降であること。
 
-これらの JSON Schema では確かめない決まりは、プロファイルの JSON Schema の、その決まりがかかる項目の `description` にも「JSON Schema では確かめない」として書いている（テキストのキーの重複はテキストの項目、URL の読み込みは URL の項目と組織の識別子、`languages` と `learnerEffort` はその項目、受講期間は `period`、修了日は `completedOn`）。
+これらの JSON Schema では確かめない決まりは、プロファイルの JSON Schema の、その決まりがかかる項目の `description` にも「JSON Schema では確かめない」として書いている（テキストのキーの重複はテキストの項目、URL の読み込みは URL の項目と組織の識別子、`languages` と `learnerEffort` と、配列の要素の重なりはその項目、受講期間は `period`、修了日は `completedOn`）。
 
 公開するときの決まり:
 
@@ -350,7 +356,8 @@ const validateMetadataJson = profileAjv.compile(profileSchema); // dist/schemas/
 - このルールのコンテキストは、VC 2.0 と OB 3.0 のコンテキストと合わせて、JSON-LD の処理系で展開と正規化（署名の前処理）ができる。定義の無い項目名は、処理系が失敗として扱う。OB 3.0 のコンテキスト（`context-3.0.3.json`）は、配信中のものの写し（`tests/vendor/`）を当てている（`tests/jsonld.test.ts`）。写しと配信中のものが同じかは、GitHub Actions で週に 1 回確かめている（`tests/vendor/README.md`）。
 - 7 章の記載例と、照合用データの構造化データで組んだバッジは、OB 3.0 本体の JSON Schema と、このルールの JSON Schema の両方を通る。記載例は `examples/microcredential-badge.json` にあり、7 章の JSON と同じ内容である。OB 3.0 本体の JSON Schema は、1EdTech が公開しているものの写し（`tests/vendor/`）を、format の検証も含めて当てている（`tests/ob3-schema.test.ts`）。
 - `schema.json` と `validateBadge()`、プロファイルの JSON Schema と `validateMetadata()` は、テストで使う書き換えの例のすべてで同じ結果になる（5 章で挙げた、JSON Schema では確かめない決まりを除く）。JSON Schema は、`format` を確かめない検証ツールと、ajv-formats で `format` も確かめる検証ツールの両方で当てている（`tests/json-schema.test.ts`）。また、`schema.json` は Ajv2019 + ajv-formats の既定の設定で例外を出さず（警告は `@context` の `strictTuples` だけ）、`strictTuples: false` を足すと警告も出さない。プロファイルの JSON Schema は、Ajv2020 + ajv-formats の既定の設定で例外も警告も出さない。
-- 照合用データ（`test-vectors.json`）の構造化データは、どれも JSON-LD の処理系で展開できる。照合用データには、4 章のすべての項目（URL の項目と、`alignment` の 7 項目を含む）が入っている。
+- 照合用データ（`test-vectors.json`）の構造化データは、どれも JSON-LD の処理系で展開できる。
+- 照合用データのすべての構造化データと、それぞれの配列を 1・2・3・4・8・64 件（評価の方法は語彙の 9 区分も）にした構造化データで組んだバッジは、jsonld.js の既定の設定のまま `eddsa-rdfc-2022` で署名して、署名を確かめられる（`tests/signed-arrays.test.ts`）。配列の件数に上限は無い。署名した後で、配列の要素を 1 つ消す、足す、書き換えると、署名が通らない。配列だけを並べ替えると、署名は通るが、文章と一致しなくなり `validateBadge()` で落ちる。並べ替えた順に文章を作り直すと、署名が通らない。照合用データには、4 章のすべての項目（URL の項目と、`alignment` の 7 項目を含む）が入っている。
 
 ## 参考
 

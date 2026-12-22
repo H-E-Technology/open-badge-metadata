@@ -84,10 +84,115 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
     (d) => (d.type = ["MicroCredentialDescriptors", "Achievement"]),
     false,
   ],
+  // どの配列も、同じ内容の要素を重ねて書けない（集合として JSON-LD にするため。docs/storage-rule.md の 4 章）
   [
     "type に MicroCredentialDescriptors を重ねて書く",
     (d) => (d.type = ["MicroCredentialDescriptors", "MicroCredentialDescriptors"]),
+    false,
+  ],
+  [
+    "学修成果の alignment の type に Alignment を重ねて書く",
+    (d) =>
+      (d.learningOutcomes[0].alignment = {
+        type: ["Alignment", "Alignment"],
+        targetName: "スキル標準",
+        targetUrl: "https://example.org/skills/1",
+      }),
+    false,
+  ],
+  [
+    "同じ学修成果を重ねる",
+    (d) => d.learningOutcomes.push(structuredClone(d.learningOutcomes[0])),
+    false,
+  ],
+  [
+    "同じ学修成果を、キーの順を変えて重ねる",
+    (d) => {
+      const alignment = {
+        type: ["Alignment"],
+        targetName: "スキル標準",
+        targetUrl: "https://example.org/skills/1",
+      };
+      d.learningOutcomes = [
+        { description: { ja: "統計", en: "Statistics" }, alignment },
+        {
+          alignment: {
+            targetUrl: alignment.targetUrl,
+            targetName: alignment.targetName,
+            type: ["Alignment"],
+          },
+          description: { en: "Statistics", ja: "統計" },
+        },
+      ];
+    },
+    false,
+  ],
+  [
+    "説明が同じで alignment だけが違う学修成果は重ならない",
+    (d) =>
+      (d.learningOutcomes = [1, 2].map((i) => ({
+        description: { ja: "統計" },
+        alignment: {
+          type: ["Alignment"],
+          targetName: "スキル標準",
+          targetUrl: `https://example.org/skills/${i}`,
+        },
+      }))),
     true,
+  ],
+  ["同じ評価の方法を重ねる", (d) => d.assessments.push({ method: "project" }), false],
+  [
+    "評価の方法が同じでも、説明が違えば重ならない",
+    (d) => d.assessments.push({ method: "project", description: { ja: "最終発表" } }),
+    true,
+  ],
+  [
+    "同じ外部質保証を重ねる",
+    (d) =>
+      (d.qualityAssurance.external = [
+        { name: { ja: "サンプル認証機構" }, url: "https://example.org/a" },
+        { name: { ja: "サンプル認証機構" }, url: "https://example.org/a" },
+      ]),
+    false,
+  ],
+  [
+    "名前が同じでも URL が違う外部質保証は重ならない",
+    (d) =>
+      (d.qualityAssurance.external = [
+        { name: { ja: "サンプル認証機構" }, url: "https://example.org/a" },
+        { name: { ja: "サンプル認証機構" }, url: "https://example.org/b" },
+      ]),
+    true,
+  ],
+  ["同じレベルを重ねる", (d) => d.levels.push({ framework: "大学の課程", value: "学士" }), false],
+  [
+    "同じ認定を重ねる",
+    (d) => d.recognitions.push({ kind: "credit", scheme: "UCTS", amount: 2 }),
+    false,
+  ],
+  [
+    "同じ認定を、キーの順を変えて重ねる",
+    (d) => d.recognitions.push({ amount: 2, scheme: "UCTS", kind: "credit" }),
+    false,
+  ],
+  [
+    "制度名が同じでも数値が違う認定は重ならない",
+    (d) => d.recognitions.push({ kind: "credit", scheme: "UCTS", amount: 1 }),
+    true,
+  ],
+  [
+    "同じ前提条件を重ねる",
+    (d) => d.prerequisites.push({ description: { ja: "統計学の基礎知識" } }),
+    false,
+  ],
+  [
+    "同じ積み上げ先を重ねる",
+    (d) =>
+      (d.stackableInto = [
+        { name: { ja: "データサイエンス" } },
+        { name: { ja: "データサイエンス" } },
+      ]),
+    false,
   ],
   ["テキストに言語が 1 つも無い", (d) => (d.learningOutcomes[0].description = {}), false],
   ["省略できるテキストでも、言語が 1 つも無い", (d) => (d.certification = {}), false],
@@ -485,6 +590,53 @@ const zodOnlyCases: [name: string, change: (d: Json) => void, describedAt: strin
     "大文字小文字だけが違う言語を重ねる",
     (d) => (d.languages = ["ja", "JA"]),
     "/properties/languages",
+  ],
+  // テキストの言語タグは JSON-LD で小文字になるので、大文字小文字だけが違う要素も重なる
+  [
+    "テキストの言語タグの大文字小文字だけが違う学修成果を重ねる",
+    (d) => d.learningOutcomes.push({ description: { JA: "データサイエンスの基本概念を理解する" } }),
+    "/properties/learningOutcomes",
+  ],
+  [
+    "テキストの言語タグの大文字小文字だけが違う評価の方法を重ねる",
+    (d) =>
+      (d.assessments = [
+        { method: "project", description: { ja: "最終発表" } },
+        { method: "project", description: { Ja: "最終発表" } },
+      ]),
+    "/properties/assessments",
+  ],
+  [
+    "テキストの言語タグの大文字小文字だけが違う外部質保証を重ねる",
+    (d) =>
+      (d.qualityAssurance.external = [
+        { name: { ja: "サンプル認証機構" } },
+        { name: { JA: "サンプル認証機構" } },
+      ]),
+    "/properties/qualityAssurance/properties/external",
+  ],
+  [
+    "テキストの言語タグの大文字小文字だけが違う認定を重ねる",
+    (d) =>
+      (d.recognitions = [
+        { kind: "other", description: { ja: "修了証" } },
+        { kind: "other", description: { JA: "修了証" } },
+      ]),
+    "/properties/recognitions",
+  ],
+  [
+    "テキストの言語タグの大文字小文字だけが違う前提条件を重ねる",
+    (d) => d.prerequisites.push({ description: { JA: "統計学の基礎知識" } }),
+    "/properties/prerequisites",
+  ],
+  [
+    "テキストの言語タグの大文字小文字だけが違う積み上げ先を重ねる",
+    (d) =>
+      (d.stackableInto = [
+        { name: { "en-US": "Data science" } },
+        { name: { "EN-us": "Data science" } },
+      ]),
+    "/properties/stackableInto",
   ],
   [
     "授業時間が総学習時間を超える",

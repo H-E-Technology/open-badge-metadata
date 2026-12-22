@@ -8,10 +8,13 @@
  * - badge.json: 記述子入り、credentialSubject は identifier（ハッシュしたメール）だけ、有効期間あり
  * - badge-with-status.json: 上に credentialStatus（BitstringStatusListEntry）を足したもの（失効リストの URL を渡したときだけ）
  * - status-list.json: 失効リストの URL で配る、署名付きのビット列の資格情報（同上。どの番号も失効していない）
+ * - badge-many-items.json: 構造化データのすべての配列を 8 件にしたもの（要素が 4 つ以上の配列でも確かめるため）
+ * - vector-<番号>.json: 照合用データ（test-vectors.json）の構造化データを、番号の順に 1 つずつ入れたもの
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { validDescriptors } from "../tests/fixtures.ts";
+import { narrativeTestVectors } from "../src/index.ts";
+import { ARRAY_NAMES, descriptorsWithItems, validDescriptors } from "../tests/fixtures.ts";
 import {
   generateTestKey,
   productionShapedBadge,
@@ -37,6 +40,20 @@ const write = (name: string, value: unknown): void => {
 mkdirSync(outDir, { recursive: true });
 const base = { descriptors: validDescriptors, issuerId: key.did, validFrom: created, validUntil };
 write("badge.json", await signDocument(productionShapedBadge(base), key, { created }));
+write(
+  "badge-many-items.json",
+  await signDocument(
+    productionShapedBadge({ ...base, descriptors: descriptorsWithItems(ARRAY_NAMES, 8) }),
+    key,
+    { created },
+  ),
+);
+for (const [i, vector] of narrativeTestVectors.entries()) {
+  write(
+    `vector-${String(i + 1).padStart(2, "0")}.json`,
+    await signDocument(productionShapedBadge({ ...base, descriptors: vector.descriptors }), key, { created }),
+  );
+}
 if (statusListUrl !== undefined) {
   write(
     "badge-with-status.json",
