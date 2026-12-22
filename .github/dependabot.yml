@@ -5,6 +5,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # 型定義を古い版の TypeScript で読めるかを確かめるための版（tests/build/types.test.ts）。6 の範囲から上げない
+      - dependency-name: typescript6
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

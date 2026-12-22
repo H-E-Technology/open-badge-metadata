@@ -215,7 +215,7 @@ export const MicroCredentialDescriptors = z.strictObject({
       z
         .strictObject({
           kind: RecognitionKind,
-          /** 単位やポイントの制度名。語彙は未決。amount を書くときは必須 */
+          /** 単位やポイントの制度名。v1 では自由記述。amount を書くときは必須 */
           scheme: TextValue.optional(),
           amount: Quantity.positive().optional(),
           description: LocalizedText.optional(),

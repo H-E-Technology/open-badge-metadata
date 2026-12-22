@@ -17,7 +17,7 @@ import type {
  * 同じ入力からは、いつも同じ文章が出る。バッジの文章と構造化データが
  * 食い違っていないかは、この関数の出力と比べて確かめる。
  *
- * ⚠️ 区分や数値を本文にするときの言い回しは仮のもの（docs/storage-rule.md の 6 章）。
+ * ⚠️ 区分や数値を本文にするときの言い回しは、ルールの版（v1）の一部（docs/storage-rule.md の 6 章）。変えるときは版を上げる。
  * 数値の書き方は formatNumber() に、テキストの値のエスケープは escapeMarkdown() に、
  * URL の書き方は autolink() と linkDestination() にまとめている。
  */
