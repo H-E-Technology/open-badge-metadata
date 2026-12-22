@@ -16,6 +16,43 @@ export const LanguageTag = z
 export const hasCaseInsensitiveDuplicate = (values: readonly string[]): boolean =>
   new Set(values.map((v) => v.toLowerCase())).size !== values.length;
 
+/**
+ * 要素を比べるための形。オブジェクトのキーを小文字にして並べ替え、値はそのまま残す。
+ * テキストのキー（言語タグ）は JSON-LD で処理すると小文字になる（`{ "JA": "…" }` と `{ "ja": "…" }` は同じ値になる）ので、
+ * 大文字小文字を無視して比べる。ほかのキーは決まった名前だけ（strictObject）で、大文字小文字だけが違うキーは無い。
+ */
+function comparableItem(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(comparableItem);
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .map(([key, item]) => [key.toLowerCase(), comparableItem(item)] as const)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    );
+  }
+  return value;
+}
+
+/** 同じ内容の要素が 2 つ以上あるか。キーの順と、テキストの言語タグの大文字小文字は無視する（comparableItem()） */
+export const hasDuplicateItem = (items: readonly unknown[]): boolean =>
+  new Set(items.map((item) => JSON.stringify(comparableItem(item)))).size !== items.length;
+
+/**
+ * 配列に、同じ内容の要素を重ねて書けないようにする（docs/storage-rule.md の 4 章）。
+ * このルールのコンテキストは配列を順序の無い集合として定義しているので、RDF にすると、
+ * 同じ文字列は 1 つに畳まれ、同じ内容のオブジェクトは見分けのつかない空白ノードになる。
+ * JSON Schema では uniqueItems で確かめる（キーの順は無視し、テキストの言語タグの大文字小文字は区別する）。
+ */
+export const withoutDuplicateItems = <T extends z.ZodType<readonly unknown[]>>(schema: T): T =>
+  schema
+    .refine((items) => !hasDuplicateItem(items), {
+      message: "同じ内容の要素を重ねて書かないでください（テキストの言語タグの大文字小文字は区別しません）",
+    })
+    .meta({ uniqueItems: true })
+    .describe(
+      "同じ内容の要素を重ねない（キーの順は無視する）。テキストの言語タグの大文字小文字だけが違う要素も重ねない（JSON Schema では、大文字小文字の違いは確かめない）",
+    );
+
 /** 改行と制御文字（C0 制御文字、DEL、C1 制御文字）と、Unicode の行区切り（U+2028）・段落区切り（U+2029） */
 const LINE_BREAK_OR_CONTROL = "\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029";
 

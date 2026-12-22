@@ -53,10 +53,11 @@ docker run --rm -v "$SRC":/src -v "$MAVEN_REPO":/root/.m2 -w /src "$IMAGE" \
   mvn -q -B -pl inspector-vc test -Dtest=ObmBadgeTest -Dsurefire.failIfNoSpecifiedTests=false \
   -Dobm.badges=/nonexistent -Dobm.files=none -Dobm.schemaUrl="$SCHEMA_URL" >/dev/null 2>&1 || true
 
-# 検証（ネットワークなし）
+# 検証（ネットワークなし）。失効リストのほかの、書き出したバッジすべて
+FILES=$(cd "$BADGES" && ls *.json | grep -v '^status-list\.json$' | paste -sd, -)
 docker run --rm --network none -v "$SRC":/src -v "$MAVEN_REPO":/root/.m2 -v "$BADGES":/badges:ro -w /src "$IMAGE" \
   mvn -o -q -B -pl inspector-vc test -Dtest=ObmBadgeTest -Dsurefire.failIfNoSpecifiedTests=false \
-  -Dobm.badges=/badges -Dobm.files=badge.json,badge-with-status.json -Dobm.schemaUrl="$SCHEMA_URL" \
+  -Dobm.badges=/badges -Dobm.files="$FILES" -Dobm.schemaUrl="$SCHEMA_URL" \
   > "$WORK/report.txt" 2>&1 || { tail -50 "$WORK/report.txt" >&2; exit 1; }
 
 # 結果: VALID 以外の項目と、バッジごとの結果

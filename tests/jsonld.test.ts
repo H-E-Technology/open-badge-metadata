@@ -9,8 +9,10 @@ import {
   OB_CONTEXT_URLS,
   VOCAB_URL,
   jsonLdContext,
+  microCredentialProfile,
   narrativeTestVectors,
   validateBadge,
+  validateMetadata,
 } from "../src/index.ts";
 import obContext from "./vendor/context-3.0.3.json" with { type: "json" };
 
@@ -51,6 +53,10 @@ async function expandDescriptors(badge: unknown): Promise<Node> {
   return achievement?.[term("microCredentialDescriptors")]?.[0];
 }
 
+/** RDF に正規化した N-Quads（署名の前処理と同じ） */
+const toNQuads = (badge: unknown): Promise<string> =>
+  jsonld.canonize(badge, { ...options, algorithm: "RDFC-1.0", format: "application/n-quads" });
+
 const badgeWith = (descriptors: unknown): unknown => ({
   ...exampleBadge,
   credentialSubject: {
@@ -77,13 +83,20 @@ describe("JSON-LD コンテキスト", () => {
     expect(effort[term("contactHours")]).toEqual([{ "@value": 30 }]);
   });
 
-  it("テキストは言語タグ付きの値になり、配列は順番を保つ", async () => {
+  it("テキストは言語タグ付きの値になる。配列は順序の無い集合になる（@list にしない）", async () => {
     const descriptors = await expandDescriptors(exampleBadge);
-    const outcomes = descriptors[term("learningOutcomes")][0]["@list"] as Node[];
+    const outcomes = descriptors[term("learningOutcomes")] as Node[];
     expect(outcomes.map((o) => o["https://schema.org/description"])).toEqual([
       [{ "@value": "データサイエンスの基本概念を理解する", "@language": "ja" }],
       [{ "@value": "統計手法を実世界の問題に適用する", "@language": "ja" }],
     ]);
+    expect(outcomes.every((o) => !("@list" in o))).toBe(true);
+  });
+
+  it("コンテキストの項目に、@list のコンテナは無い", () => {
+    // @list にすると、要素が 4 つ以上の配列で RDF の正規化が既定の上限に当たる（tests/signed-arrays.test.ts）
+    const terms = jsonLdContext["@context"].microCredentialDescriptors["@context"];
+    expect(JSON.stringify(terms)).not.toContain("@list");
   });
 
   it.each(narrativeTestVectors.map((v) => [v.name, v] as const))(
@@ -97,7 +110,7 @@ describe("JSON-LD コンテキスト", () => {
   it("学修成果の中の alignment は、OB 3.0 の Alignment として読める", async () => {
     const full = narrativeTestVectors.find((v) => v.descriptors.learningOutcomes[0]?.alignment);
     const descriptors = await expandDescriptors(badgeWith(full?.descriptors));
-    const outcome = descriptors[term("learningOutcomes")][0]["@list"][0];
+    const outcome = descriptors[term("learningOutcomes")][0];
     const alignment = outcome[`${OB}alignment`][0];
     expect(alignment["@type"]).toEqual(["https://schema.org/AlignmentObject"]);
     expect(alignment["https://schema.org/targetName"]).toEqual([
@@ -136,7 +149,7 @@ describe("JSON-LD コンテキスト", () => {
         `${OB}achievement`
       ]?.[0];
     const descriptors = achievement[term("microCredentialDescriptors")][0];
-    const inOutcome = descriptors[term("learningOutcomes")][0]["@list"][0][`${OB}alignment`][0];
+    const inOutcome = descriptors[term("learningOutcomes")][0][`${OB}alignment`][0];
     const inAchievement = achievement[`${OB}alignment`][1];
 
     for (const expanded of [inOutcome, inAchievement]) {
@@ -196,33 +209,34 @@ describe("JSON-LD コンテキスト", () => {
     await expect(jsonld.expand(alignmentWithOther, options)).rejects.toThrow();
   });
 
-  it("type に決まった値を重ねて書いても展開できる", async () => {
-    const descriptors = await expandDescriptors(
-      badgeWith({
-        ...exampleBadge.credentialSubject.achievement.microCredentialDescriptors,
-        type: ["MicroCredentialDescriptors", "MicroCredentialDescriptors"],
-        learningOutcomes: [
-          {
-            description: { ja: "統計手法を適用する" },
-            alignment: {
-              type: ["Alignment", "Alignment"],
-              targetName: "a",
-              targetUrl: "https://e.org/a",
-            },
-          },
-        ],
-      }),
+  it("配列に重ねた同じ文字列は RDF で 1 つに畳まれるので、検証で落とす", async () => {
+    const descriptors = exampleBadge.credentialSubject.achievement.microCredentialDescriptors;
+    const languagesTwice = { ...descriptors, languages: ["ja", "en", "ja"] };
+    const withEn = { ...descriptors, languages: ["ja", "en"] };
+    // ["ja", "en", "ja"] と ["ja", "en"] は同じ RDF になり、署名では区別できない
+    expect(await toNQuads(badgeWith(languagesTwice))).toBe(await toNQuads(badgeWith(withEn)));
+    expect(validateMetadata(microCredentialProfile, withEn).success).toBe(true);
+    expect(validateMetadata(microCredentialProfile, languagesTwice).success).toBe(false);
+
+    const typeTwice = {
+      ...descriptors,
+      type: ["MicroCredentialDescriptors", "MicroCredentialDescriptors"],
+    };
+    expect(await toNQuads(badgeWith(typeTwice))).toBe(await toNQuads(badgeWith(descriptors)));
+    expect(validateMetadata(microCredentialProfile, typeTwice).success).toBe(false);
+  });
+
+  it("テキストの言語タグは RDF で小文字になるので、大文字小文字だけが違う要素も重なりとして検証で落とす", async () => {
+    const descriptors = exampleBadge.credentialSubject.achievement.microCredentialDescriptors;
+    const lower = { description: { ja: "統計" } };
+    const upper = { description: { JA: "統計" } };
+    expect(await toNQuads(badgeWith({ ...descriptors, learningOutcomes: [upper] }))).toBe(
+      await toNQuads(badgeWith({ ...descriptors, learningOutcomes: [lower] })),
     );
-    // 展開では、重ねた値はそのまま残る
-    expect(descriptors["@type"]).toEqual([
-      term("MicroCredentialDescriptors"),
-      term("MicroCredentialDescriptors"),
-    ]);
-    const outcome = descriptors[term("learningOutcomes")][0]["@list"][0];
-    expect(outcome[`${OB}alignment`][0]["@type"]).toEqual([
-      "https://schema.org/AlignmentObject",
-      "https://schema.org/AlignmentObject",
-    ]);
+    const withOutcomes = (learningOutcomes: unknown[]) =>
+      validateMetadata(microCredentialProfile, { ...descriptors, learningOutcomes }).success;
+    expect(withOutcomes([lower])).toBe(true);
+    expect(withOutcomes([lower, upper])).toBe(false);
   });
 
   it("署名の前処理（RDF への正規化）ができる", async () => {
