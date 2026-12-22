@@ -5,13 +5,20 @@
 /**
  * コンテキスト、JSON Schema、語彙の公開先。
  *
+ * 公開先を切り替えるときは、ここだけを変える。コンテキストと JSON Schema の URL、語彙の IRI、
+ * プロファイルの JSON Schema の $id、GitHub Pages で配信する site/ の並びは、この値から決まる
+ * （docs/releasing.md）。
+ *
  * ⚠️ 試すための URL（GitHub Pages の draft/ の下）。ここに置いたファイルは書き換えることがある。
- *    本番の URL は、発行したバッジに書き込まれると変えられないので、別に決める
- *    （docs/open-questions.md）。決まったら、ここを差し替える。
+ *    本番の URL は、発行したバッジに書き込まれると変えられない。本番の公開先は会社が新しく取る
+ *    ドメインの下に置く（docs/open-questions.md）。公開先が draft/ の間は、版を公開できない。
  */
 export const RULE_BASE_URL = "https://h-e-technology.github.io/open-badge-metadata/draft";
 
-/** ルールの版。項目や語彙を変えて、古い版と読み方が変わるときに上げる */
+/**
+ * ルールの版（v1、v2、…）。公開した版のファイルは published/ に固定し、書き換えない。
+ * 公開した版のファイルが変わる変更（項目、語彙、言い回し、検証の決まり、照合用のデータ）は、次の版で出す（docs/releasing.md）
+ */
 export const RULE_VERSION = "v1";
 
 /** バッジの @context に入れる、このルールの JSON-LD コンテキスト */

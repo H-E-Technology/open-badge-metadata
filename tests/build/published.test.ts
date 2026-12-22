@@ -1,0 +1,48 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { RULE_BASE_URL, RULE_VERSION } from "../../src/index.ts";
+import {
+  PUBLISHED_ROOT,
+  RULE_FILES,
+  RULE_NAME,
+  publishedVersions,
+  sitePathSegments,
+} from "../../scripts/published.ts";
+
+/*
+ * 公開した版のファイルが、ビルドの結果（dist/ と site/）とバイト単位で同じことを確かめる（pnpm build の後）。
+ * 今の版（RULE_VERSION）が公開した版なら、ソースから作った dist/ のファイルが、固定したファイルと同じでなければならない。
+ * ソースを変えて公開した版のファイルが変わると、ここで落ちる（docs/releasing.md）。
+ */
+
+const root = join(import.meta.dirname, "..", "..");
+const versions = publishedVersions();
+
+describe("公開した版", () => {
+  it("一覧を読める（無ければ、公開前で、自由に変えられる）", () => {
+    expect(Array.isArray(versions)).toBe(true);
+  });
+});
+
+describe.each(versions.flatMap((v) => RULE_FILES.map((name) => [v, name] as const)))(
+  "公開した版 %s の %s",
+  (version, name) => {
+    const frozen = readFileSync(join(PUBLISHED_ROOT, RULE_NAME, version, name));
+    /** 違いが分かるよう文字列で比べてから、バイト列で比べる */
+    const expectSameBytes = (file: string): void => {
+      const actual = readFileSync(file);
+      expect(actual.toString("utf8")).toBe(frozen.toString("utf8"));
+      expect(actual.equals(frozen)).toBe(true);
+    };
+
+    it(version === RULE_VERSION ? "ソースから作った dist/ のファイルと、バイト単位で同じ" : "dist/ に写したファイルと、バイト単位で同じ", () => {
+      expectSameBytes(join(root, "dist", "rule", RULE_NAME, version, name));
+    });
+
+    it("site/ で配信するファイルと、バイト単位で同じ", () => {
+      const url = `${RULE_BASE_URL}/${RULE_NAME}/${version}/${name}`;
+      expectSameBytes(join(root, "site", ...sitePathSegments(url)));
+    });
+  },
+);

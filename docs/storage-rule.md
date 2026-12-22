@@ -134,7 +134,7 @@ OB 3.0 の拡張用とこのルールのコンテキストは、3 番目以降�
 
 - コンテキストと JSON Schema は、CORS の制限なしで公開する（OB 3.0 の仕様の要件）。
 - OB 3.0 の仕様では、検証する側が `credentialSchema` の URL から JSON Schema を取得し、バッジが合っているかを確かめる。URL が開けないと検証に失敗する。
-- 公開した版のファイルは書き換えない。項目や語彙を変えるときは、版を上げて別の URL にする。
+- 公開した版のファイルは書き換えない。項目や語彙を変えるときは、版を上げて別の URL にする。公開した版のファイルの固定と、新しい版を出す手順は [releasing.md](releasing.md) にある。
 
 今の URL は、試すための置き場所（GitHub Pages の `draft/` の下）を指している。3 つのファイルは `https://h-e-technology.github.io/open-badge-metadata/draft/microcredential/v1/` の下で配信している。ここに置いたファイルは書き換えることがある。本番の URL は、会社が新しく取るドメインの下に置く。ドメインの名前は未定である。
 
