@@ -268,7 +268,7 @@ export type Organization = z.infer<typeof Organization>;
 /**
  * 評価の方法の語彙。
  *
- * ⚠️ 仮の語彙。ELM の統制語彙などに寄せるかどうかは docs/open-questions.md で決める。
+ * ⚠️ この 9 種で確定の予定（docs/open-questions.md）。値を足す・変えるときは、ルールの版を上げる。
  */
 export const AssessmentMethod = z.enum([
   "exam", // 筆記・口頭の試験

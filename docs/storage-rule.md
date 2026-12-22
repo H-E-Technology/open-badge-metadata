@@ -1,6 +1,6 @@
 # マイクロクレデンシャル記述子の格納ルール（案 0.1）
 
-状態: 案。語彙、本文の言い回し、公開先の URL は仮のものである。このルールの型、検証、文章を作る関数、JSON-LD コンテキスト、JSON Schema は、このパッケージにある。コンテキストと JSON Schema は、試すための置き場所で配信している。決めていない点は [open-questions.md](open-questions.md) にまとめている。
+状態: 案。語彙と本文の言い回しは決まった（評価の方法の 9 種は確定の予定）。本番の公開先は会社が新しく取るドメインで、その名前は未定である。このルールの型、検証、文章を作る関数、JSON-LD コンテキスト、JSON Schema は、このパッケージにある。コンテキストと JSON Schema は、試すための置き場所で配信している。決めていない点は [open-questions.md](open-questions.md) にまとめている。
 
 ## 1. 解きたい問題
 
@@ -43,7 +43,7 @@
 | 授業言語 | `languages` | 選択 | 言語タグの配列。例: `["ja"]` |
 | 授業の方法 | `participation` | 必須 | `mode`（必須。`onsite`、`online`、`hybrid` のどれか）、`timing`（任意。`synchronous`、`asynchronous`、`mixed` のどれか）、`description`（テキスト、任意） |
 | 学習量（総学習時間） | `learnerEffort` | 必須 | `totalHours`（必須。10 以上の数値）、`contactHours`（授業時間。任意の 0 以上の数値）、`description`（テキスト、任意） |
-| 評価の方法 | `assessments` | 必須 | 1 件以上の配列。要素は `method`（必須。語彙は仮の 9 種）と `description`（テキスト、任意） |
+| 評価の方法 | `assessments` | 必須 | 1 件以上の配列。要素は `method`（必須。9 種。確定の予定）と `description`（テキスト、任意） |
 | 質保証 | `qualityAssurance` | 必須 | `internal`（必須。内部質保証の基準の `name` と、任意の `url`）、`external`（任意の配列。第三者による評価・認証の `name` と、任意の `url`） |
 | レベル | `levels` | 選択 | 配列。要素は `framework`（枠組みの名前）、`value`（その枠組みでの値）、`url`（定義のある場所、任意） |
 | 証明書 | `certification` | 選択 | テキスト |
@@ -136,7 +136,7 @@ OB 3.0 の拡張用とこのルールのコンテキストは、3 番目以降�
 - OB 3.0 の仕様では、検証する側が `credentialSchema` の URL から JSON Schema を取得し、バッジが合っているかを確かめる。URL が開けないと検証に失敗する。
 - 公開した版のファイルは書き換えない。項目や語彙を変えるときは、版を上げて別の URL にする。
 
-今の URL は、試すための置き場所（GitHub Pages の `draft/` の下）を指している。3 つのファイルは `https://h-e-technology.github.io/open-badge-metadata/draft/microcredential/v1/` の下で配信している。ここに置いたファイルは書き換えることがある。本番の URL は未決である。
+今の URL は、試すための置き場所（GitHub Pages の `draft/` の下）を指している。3 つのファイルは `https://h-e-technology.github.io/open-badge-metadata/draft/microcredential/v1/` の下で配信している。ここに置いたファイルは書き換えることがある。本番の URL は、会社が新しく取るドメインの下に置く。ドメインの名前は未定である。
 
 ### プロファイルの JSON Schema の置き場所
 
@@ -187,9 +187,9 @@ const validateMetadataJson = profileAjv.compile(profileSchema); // dist/schemas/
 - 配列は、行頭にハイフンと空白を付けた箇条書きにする。
 - 値の無い選択記述子は、見出しごと省く。
 
-### 本文の言い回し（仮）
+### 本文の言い回し
 
-区分や数値を本文にするときの書き方は次のとおりで、仮のものである。同じ構造化データからは、いつも同じ文章ができる。8 章の一致の検証は、この書き方を前提にする。
+区分や数値を本文にするときの書き方は次のとおりで、この版（`v1`）の書き方である。変えるときは版を上げる。同じ構造化データからは、いつも同じ文章ができる。8 章の一致の検証は、この書き方を前提にする。
 
 | 対象 | 書き方 | 例 |
 | --- | --- | --- |

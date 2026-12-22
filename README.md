@@ -16,11 +16,11 @@ Open Badges 3.0 のバッジに入れるマイクロクレデンシャルの記�
 | バッジの `credentialSchema` に入れる | JSON Schema（`dist/rule/microcredential/v1/schema.json`） |
 | TypeScript 以外（Flutter など）で実装する | 上の JSON Schema と、照合用のデータ（`test-vectors.json`） |
 
-語彙と本文の言い回しは仮のものです。コンテキストと JSON Schema は、試すための置き場所（`https://h-e-technology.github.io/open-badge-metadata/draft/microcredential/v1/`）で配信しています。ここのファイルは書き換えることがあり、本番の URL は未決です。
+語彙と本文の言い回しは決まりました（評価の方法の 9 種は確定の予定。[docs/open-questions.md](docs/open-questions.md)）。コンテキストと JSON Schema は、試すための置き場所（`https://h-e-technology.github.io/open-badge-metadata/draft/microcredential/v1/`）で配信しています。ここのファイルは書き換えることがあります。本番の URL は会社が新しく取るドメインの下に置き、その名前は未定です。
 
 ## 使い方
 
-パッケージの公開先は未決で、まだ公開していません。
+npm で公開します。まだ公開していません。
 
 ```bash
 pnpm add @h-e-technology/open-badge-metadata zod
@@ -70,7 +70,7 @@ JSON Schema の検証ツールで読み込むときは、ドラフトの版に�
 
 | id | 内容 | 状態 |
 | --- | --- | --- |
-| `microcredential` | 国内フレームワーク 1.0 の記述子のうち、文章で入る 11 個の構造化データ | 語彙は仮 |
+| `microcredential` | 国内フレームワーク 1.0 の記述子のうち、文章で入る 11 個の構造化データ | 評価の方法の語彙は確定の予定 |
 | `eu-microcredential` | EU 理事会勧告（2022）の必須 11 項目 | 格納ルールの形になっていない。扱いは未決 |
 | `completion-certificate` | 修了証明書 | 項目は未確定。扱いは未決 |
 
