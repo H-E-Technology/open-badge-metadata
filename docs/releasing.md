@@ -22,9 +22,56 @@
 
 ### Git のタグ
 
-- npm に公開したコミットに、`v<パッケージの版>`（例: `v1.0.0`）のタグを付ける。
+- npm に公開したコミットに、`v<パッケージの版>`（例: `v1.0.0`）のタグを付ける。タグを push すると、GitHub Actions の `Publish`（`.github/workflows/publish.yml`）が npm に公開する（下の「npm への公開」）。手元から出した最初の試用の版だけは、タグを push しない。
 - ルールの版にはタグを付けない。ルールの版を公開したことは、`published/microcredential/<版>/` を足したコミットと、[CHANGELOG.md](../CHANGELOG.md) の、その版を最初に含むパッケージの版の項に残る。
 - ルールの版の `v1` と、パッケージの版のタグ `v1.0.0` は別のものである。文書では「ルールの版 `v1`」「パッケージの版 `1.0.0`」と書き分ける。
+
+## npm への公開
+
+npm への公開は、GitHub Actions の `Publish`（`.github/workflows/publish.yml`）が、npm の trusted publishing（OIDC）で行う。シークレットは使わない。`Publish` は `v*` のタグの push でだけ動き、PR や main への push（マージ）では動かない。
+
+`Publish` がすること:
+
+1. タグがパッケージの版（`package.json` の `version` に `v` を付けたもの）と同じで、タグのコミットが main にあることを確かめる。違えば公開しない。
+2. `pnpm publish --provenance --access public` で公開する。`prepublishOnly` が `pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm test:build` を順に動かし、どれかが落ちれば公開しない。`--provenance` を付けているので、出所の証明（provenance）を作れないときも公開しない。
+3. dist-tag は、版に `-` を含む試用の版（`1.0.0-rc.1` など）は `next`、ほかは `latest` にする。
+
+ジョブは GitHub の environment「`npm`」で動く。environment に承認者を付けておくと、承認するまで公開は始まらない。
+
+手元から `pnpm publish` したときも、`prepublishOnly` が同じ確認（`pnpm test:build` まで）を動かす。手元からの公開には出所の証明が付かないので、手元から出すのは、下の最初の試用の版だけにする。
+
+### 最初の公開の前に用意すること
+
+npm の trusted publishing は、npm にあるパッケージにしか設定できない（npm の文書の [npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust) の「Package must exist」）。そのため、最初の 1 回だけ、オーナーが手元から試用の版を出し、その後で trusted publishing を設定して、`1.0.0` からは `Publish` で出す。
+
+1. **npm の組織**: npmjs.com で `h-e-technology` の組織（スコープ）を作る。公開する人のアカウントで 2 要素認証を有効にする。
+2. **試用の版を手元から出す**: `package.json` の `version` を試用の版（例: `1.0.0-rc.0`）にする PR を作ってマージする。手元で main の最新に切り替え、次を動かす。pnpm は、main 以外のブランチ、手元の変更がある、リモートより古いときは公開しない。
+
+   ```bash
+   git switch main && git pull
+   pnpm install --frozen-lockfile
+   pnpm login
+   pnpm publish --tag next --access public
+   ```
+
+   `prepublishOnly` が `pnpm test:build` まで動かしてから公開する。2 要素認証の確認が出たら答える。`--tag next` を付け、`latest` にしない（pnpm は試用の版でも `--tag` が無いと止めない）。この版のタグ（`v1.0.0-rc.0`）は push しない。push すると `Publish` が同じ版をもう一度公開しようとして落ちる。
+
+   公開の後、`pnpm view @h-e-technology/open-badge-metadata dist-tags` で dist-tag を見る。npm の文書は、`--tag` を付けて公開すると `latest` を付けないとするが、パッケージの最初の版を `latest` 以外で出したときに `latest` がどうなるかは書いておらず、確かめていない。`latest` が試用の版を指していても、`1.0.0` を `Publish` で出すと `latest` は `1.0.0` になる。
+3. **GitHub の environment**: タグを push する前に、リポジトリの Settings → Environments → New environment で `npm` を作る。
+   - Required reviewers に、公開を承認する人を入れる（6 人まで）。
+   - Deployment branches and tags を Selected branches and tags にし、Add deployment branch or tag rule で Ref type を Tag、Name pattern を `v*` にする。
+   - Save protection rules で保存する。
+
+   environment を作る前に `Publish` が動くと、`npm` の environment が保護の規則なしで自動で作られ、承認なしで公開まで進む（GitHub の文書: [Managing environments for deployment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)）。
+4. **trusted publishing の設定**: npmjs.com でパッケージの Settings → Trusted publishing を開き、GitHub Actions を選んで次を入れる（大文字小文字を含めて正確に）。npm の文書では、設定してから 2 日のうちに一度公開しないと設定が無効になるので、`1.0.0` を出す直前に設定する。
+   - Organization or user: `H-E-Technology`
+   - Repository: `open-badge-metadata`
+   - Workflow filename: `publish.yml`
+   - Environment name: `npm`
+   - 直接の公開（`npm publish`）を許す
+
+   npm の文書（[Trusted publishing for npm packages](https://docs.npmjs.com/trusted-publishers)）は、`package.json` の `repository.url` がこのリポジトリと一致することを求めている。
+5. `1.0.0` を `Publish` で出せたら、パッケージの Settings → Publishing access で「Require two-factor authentication and disallow tokens」を選び、トークンでの公開を止める（npm の文書が勧める設定。trusted publishing は影響を受けない）。
 
 ## 公開した版の固定
 
@@ -74,7 +121,15 @@
    done
    ```
 
-7. マージしたコミットに `v1.0.0` のタグを付け、npm に公開する。
+7. 「最初の公開の前に用意すること」が済んでいることを確かめる（npm の組織、試用の版、environment、trusted publishing）。マージしたコミットに `v1.0.0` のタグを付けて push する。`Publish` が動き、environment の承認者が承認すると、`pnpm test:build` まで通った後、出所の証明を付けて npm に公開する。
+
+   ```bash
+   git switch main && git pull
+   git tag v1.0.0
+   git push origin v1.0.0
+   ```
+
+   公開の後、npmjs.com のパッケージのページで、`1.0.0` に出所の証明（Provenance）が付いていることを確かめる。
 
 ## v2 を足す手順
 

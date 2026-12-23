@@ -39,7 +39,7 @@
 
 ### C. パッケージの配り方（8 章）
 
-npm の公開レジストリ（`@h-e-technology` スコープ）で公開すると決まった。だれでも認証なしで入れられ、Dependabot などで更新を追えるためである。GitHub Packages は、npm の形のパッケージを公開のものでも入れるときにアクセストークンが要り、社外の発行者やウォレットが使いにくい。公開には、npm で `h-e-technology` の組織（スコープ）を持つ必要がある。公開は GitHub Actions から、出所の証明（provenance）を付けて行う。
+npm の公開レジストリ（`@h-e-technology` スコープ）で公開すると決まった。だれでも認証なしで入れられ、Dependabot などで更新を追えるためである。GitHub Packages は、npm の形のパッケージを公開のものでも入れるときにアクセストークンが要り、社外の発行者やウォレットが使いにくい。公開には、npm で `h-e-technology` の組織（スコープ）を持つ必要がある。公開は GitHub Actions から、出所の証明（provenance）を付けて行う。公開のワークフローと、最初の公開の前に用意することは [releasing.md](releasing.md) の「npm への公開」にある。
 
 ### D. 公開の前に決めておくこと（7・8 章）
 
