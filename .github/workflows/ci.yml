@@ -8,9 +8,13 @@ on:
 permissions:
   contents: read
 
-# 同じ PR に続けて push したら、古い push の実行を取り消す。main への push は取り消さない
+# 同じ PR に続けて push したら、古い push の実行を取り消す（PR ではグループを PR の ref にする）。
+# main への push はコミットごとに別のグループにして、互いに待たせず、取り消さない。
+# 同じグループでは、実行中の 1 つのほかに待てる実行は 1 つだけで、次の実行が来ると待っていた実行は
+# cancel-in-progress が false でも取り消されるため、main の ref を 1 つのグループにすると、続けて
+# 3 回 push したときに真ん中の実行が取り消される
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -67,7 +71,9 @@ jobs:
           diff -r "$RUNNER_TEMP/dist-lockfile/rule" dist/rule
 
   # 公開した版のファイル（published/<ルール>/<版>/ の下）は、追加だけを許す（docs/releasing.md）。
-  # PR では PR の基のコミット、main への push では push の前のコミットと比べる
+  # PR では PR の基のコミット、main への push では push の前のコミットと比べる。
+  # push の前のコミットが今のコミットの祖先でない（force push で履歴を書き換えた）ときは、
+  # 共通の祖先との比較では消したファイルを見逃しうるので、比べずに落とす
   published-files:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -81,8 +87,13 @@ jobs:
           node-version: "26"
       - name: 公開した版のファイルが、変更・削除されていない
         env:
+          EVENT_NAME: ${{ github.event_name }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           # ブランチを作った push では、比べる前のコミットが無い（0 が並ぶ）
           if [ -z "${BASE//0/}" ]; then echo "比べる前のコミットがありません"; exit 0; fi
+          if [ "$EVENT_NAME" = push ] && ! git merge-base --is-ancestor "$BASE" HEAD; then
+            echo "::error::push の前のコミット $BASE が今のコミットの祖先ではありません（force push）。公開した版のファイルが変わっていないかを、git diff --name-status $BASE HEAD -- published で確かめてください"
+            exit 1
+          fi
           node scripts/check-published.ts "$BASE"

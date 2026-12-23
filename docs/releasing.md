@@ -33,7 +33,7 @@
 | 仕組み | 確かめること | どこで |
 | --- | --- | --- |
 | ビルドの結果との比較 | 公開した版のファイルが、`dist/rule/` と `site/` のファイルとバイト単位で同じ。今の版が公開した版なら、ソースから作ったファイルが固定したファイルと同じでなければならないので、ソースを変えて公開した版のファイルが変わると落ちる | `tests/build/published.test.ts`（`pnpm test:build`） |
-| 固定したファイルの変更の禁止 | `published/<ルール>/<版>/` の下のファイルは、追加だけを許す。変更と削除（名前の変更を含む）は落とす | CI の「公開した版のファイル」（`scripts/check-published.ts`。PR の基のコミットと比べる） |
+| 固定したファイルの変更の禁止 | `published/<ルール>/<版>/` の下のファイルは、追加だけを許す。変更と削除（名前の変更を含む）は落とす | CI の「公開した版のファイル」（`scripts/check-published.ts`。PR では PR の基のコミット、main への push では push の前のコミットと比べる。force push で push の前のコミットが今のコミットの祖先でないときは、比べずに落とす） |
 | 公開した版の形 | 版の書き方（`v` と番号）、3 つのファイルがそろっていること、今の版より新しくないこと、JSON Schema の `$id` が今の公開先の URL であること（公開した後に公開先を変えていないこと）、公開先が試すための置き場所（パスに `draft` を含む）でないこと | `tests/published.test.ts` |
 
 ビルドは、公開した版のファイルを `published/` から写す。今の版でない公開した版は `dist/rule/` に写し（`scripts/generate-json-schemas.ts`）、GitHub Pages で配信する `site/` には、公開したすべての版を `published/` から置く（`scripts/build-site.ts`）。
