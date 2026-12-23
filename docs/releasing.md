@@ -124,8 +124,8 @@ npm の trusted publishing は、npm にあるパッケージにしか設定で�
 7. 「最初の公開の前に用意すること」が済んでいることを確かめる（npm の組織、試用の版、environment、trusted publishing）。マージしたコミットに `v1.0.0` のタグを付けて push する。`Publish` が動き、environment の承認者が承認すると、`pnpm test:build` まで通った後、出所の証明を付けて npm に公開する。
 
    ```bash
-   git switch main && git pull
-   git tag v1.0.0
+   git fetch origin
+   git tag v1.0.0 <マージしたコミット>
    git push origin v1.0.0
    ```
 
