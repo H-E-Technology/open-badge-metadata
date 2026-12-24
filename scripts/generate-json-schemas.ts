@@ -1,6 +1,10 @@
 // ビルドの最後に、JSON のファイルを dist/ に書き出す。
 //
-// - dist/schemas/<id>.json: プロファイルごとの JSON Schema
+// - dist/schemas/<id>.json: プロファイルごとの JSON Schema（今のプロファイルの版）
+// - dist/schemas/<id>/<版>.json: プロファイルの JSON Schema を、配信の URL（$id）と同じ並びで置いたもの。
+//   今のプロファイルの版はソースから作る。ほかの公開したプロファイルの版は published/schemas/ の
+//   固定したファイルを写す（docs/releasing.md）。今のプロファイルの版が公開した版なら、ソースから
+//   作ったものが固定したファイルとバイト単位で同じであることを tests/build/published.test.ts が確かめる
 // - dist/rule/microcredential/<版>/: 格納ルールが公開するファイル。
 //   公開先の URL と同じ並びにしているので、このフォルダをそのまま配信できる
 //     context.json       バッジの @context に入れる JSON-LD コンテキスト
@@ -19,7 +23,13 @@ import {
   toCredentialJsonSchema,
   toJsonSchema,
 } from "../src/index.ts";
-import { PUBLISHED_ROOT, RULE_FILES, RULE_NAME, publishedVersions } from "./published.ts";
+import {
+  PUBLISHED_ROOT,
+  RULE_FILES,
+  RULE_NAME,
+  publishedProfileSchemas,
+  publishedVersions,
+} from "./published.ts";
 
 const dist = join(import.meta.dirname, "..", "dist");
 
@@ -31,7 +41,18 @@ function writeJson(dir: string, name: string, value: unknown): void {
 }
 
 for (const profile of profiles) {
-  writeJson(join(dist, "schemas"), `${profile.id}.json`, toJsonSchema(profile));
+  const schema = toJsonSchema(profile);
+  writeJson(join(dist, "schemas"), `${profile.id}.json`, schema);
+  writeJson(join(dist, "schemas", profile.id), `${profile.version}.json`, schema);
+}
+
+const currentProfileVersions = new Set(profiles.map((p) => `${p.id}/${p.version}`));
+for (const { id, version, file } of publishedProfileSchemas()) {
+  if (currentProfileVersions.has(`${id}/${version}`)) continue;
+  const copied = join(dist, "schemas", id, `${version}.json`);
+  mkdirSync(join(dist, "schemas", id), { recursive: true });
+  cpSync(file, copied);
+  console.log(`copied ${copied}`);
 }
 
 const ruleDir = join(dist, "rule", RULE_NAME, RULE_VERSION);

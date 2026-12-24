@@ -11,6 +11,7 @@ import {
   RULE_VERSION,
   jsonLdContext,
   narrativeTestVectors,
+  profileSchemaUrl,
   profiles,
   toCredentialJsonSchema,
   toJsonSchema,
@@ -56,6 +57,15 @@ describe("dist/schemas/", () => {
   it.each(profiles.map((p) => [p.id, p] as const))("%s.json が toJsonSchema() と同じ", (id, profile) => {
     expect(readJson(join(dist, "schemas", `${id}.json`))).toEqual(asJson(toJsonSchema(profile)));
   });
+
+  it.each(profiles.map((p) => [`${p.id}/${p.version}`, p] as const))(
+    "%s.json（$id と同じ並び）が toJsonSchema() と同じ",
+    (_, profile) => {
+      expect(readJson(join(dist, "schemas", profile.id, `${profile.version}.json`))).toEqual(
+        asJson(toJsonSchema(profile)),
+      );
+    },
+  );
 });
 
 describe("site/", () => {
@@ -72,9 +82,19 @@ describe("site/", () => {
     expect(readJson(file)).toEqual(asJson(value));
   });
 
-  it("index.html があり、3 つのファイルの URL を載せている", () => {
+  it.each(profiles.map((p) => [profileSchemaUrl(p), p] as const))(
+    "プロファイルの JSON Schema が、$id の URL（%s）と同じ並びで置かれている",
+    (url, profile) => {
+      const file = sitePathOf(url);
+      expect(existsSync(file)).toBe(true);
+      expect(readJson(file)).toEqual(asJson(toJsonSchema(profile)));
+    },
+  );
+
+  it("index.html があり、3 つのファイルと、プロファイルの JSON Schema の URL を載せている", () => {
     const html = readFileSync(join(site, "index.html"), "utf8");
     for (const [url] of published) expect(html).toContain(`href="${url}"`);
+    for (const profile of profiles) expect(html).toContain(`href="${profileSchemaUrl(profile)}"`);
   });
 });
 
@@ -92,6 +112,7 @@ describe("package.json の exports", () => {
   const specifiers = [
     packageJson.name,
     ...profiles.map((p) => `${packageJson.name}/schemas/${p.id}.json`),
+    ...profiles.map((p) => `${packageJson.name}/schemas/${p.id}/${p.version}.json`),
     ...published.map(
       ([url]) => `${packageJson.name}/rule/${url.slice(`${RULE_BASE_URL}/`.length)}`,
     ),

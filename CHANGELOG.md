@@ -17,4 +17,5 @@
 ### パッケージ
 
 - 構造化データの型と検証（`validateMetadata()`）、`criteria.narrative` の文章の生成（`toCriteriaNarrative()`）、バッジ全体の検証（`validateBadge()`）、JSON Schema の生成。
-- プロファイル: `microcredential`、`eu-microcredential`、`completion-certificate`。
+- プロファイル: `microcredential`、`eu-microcredential`、`completion-certificate`。プロファイルの版は 3 つとも `0.1.0`（公開前。試すための置き場所の `<公開先>/schemas/<id>/0.1.0.json` で配信している）。
+- プロファイルの JSON Schema: `dist/schemas/<id>.json` と、`$id` の URL と同じ並びの `dist/schemas/<id>/<版>.json`。

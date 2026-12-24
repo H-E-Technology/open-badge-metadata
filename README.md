@@ -62,7 +62,7 @@ JSON Schema はパッケージ内のファイルとして読めます。
 import schema from "@h-e-technology/open-badge-metadata/schemas/microcredential.json" with { type: "json" };
 ```
 
-同じファイルは、`$id` の URL（`<公開先>/schemas/<id>/<版>.json`）でも配信しています。置き場所の決め方は [docs/storage-rule.md](docs/storage-rule.md) の 5 章にあります。
+同じファイルは、`$id` の URL（`<公開先>/schemas/<id>/<版>.json`）でも配信しています。パッケージの中では `@h-e-technology/open-badge-metadata/schemas/<id>/<版>.json` でも読めます。置き場所の決め方は [docs/storage-rule.md](docs/storage-rule.md) の 5 章にあります。ルールの版 `v1` を公開した後は、公開したプロファイルの版の JSON Schema の中身は変わらず、プロファイルの版を上げても前の版の URL で配信を続けます（[docs/releasing.md](docs/releasing.md)）。
 
 JSON Schema の検証ツールで読み込むときは、ドラフトの版に合わせます。`schema.json` は Draft 2019-09、プロファイルの JSON Schema は Draft 2020-12 です。Ajv なら、それぞれ `ajv/dist/2019` と `ajv/dist/2020` のクラスで読み込み、`format: "uri"` のために ajv-formats を足します。`schema.json` には strict モードの `strictTuples` の警告が出るので、`strictTuples: false` を足します（検証の結果は変わりません）。詳しくは [docs/storage-rule.md](docs/storage-rule.md) の 5 章の「JSON Schema の読み込み方」にあります。
 
@@ -80,7 +80,7 @@ JSON Schema の検証ツールで読み込むときは、ドラフトの版に�
 2. `src/index.ts` の export と `profiles` に足す
 3. `tests/` に通る例と落ちる例を足す
 
-項目を足す・意味を変えるときは、プロファイルの `version` を上げます。
+項目を足す・意味を変えるなど、プロファイルの JSON Schema の中身が変わるときは、プロファイルの `version` を上げます。ルールの版 `v1` を公開した後は、公開したプロファイルの版のまま中身を変えると、CI（`pnpm test:build`）が落ちます。版の上げ方と、ルールの版との対応は [docs/releasing.md](docs/releasing.md) にあります。
 
 ## 開発
 

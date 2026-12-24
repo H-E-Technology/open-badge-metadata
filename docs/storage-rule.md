@@ -151,6 +151,7 @@ OB 3.0 の拡張用とこのルールのコンテキストは、3 番目以降�
 - `$id` は `<公開先>/schemas/<プロファイルの id>/<プロファイルの版>.json` にする。`<公開先>` は `RULE_BASE_URL`（`src/rule.ts`）で、今は `https://h-e-technology.github.io/open-badge-metadata/draft` である。例: `https://h-e-technology.github.io/open-badge-metadata/draft/schemas/microcredential/0.1.0.json`
 - `$id` の URL でファイルを開けるように、GitHub Pages にも同じ並びで置く（`scripts/build-site.ts`）。
 - プロファイルの版を上げると、`$id` も別の URL になる。公開先が決まって `RULE_BASE_URL` を差し替えると、`$id` もそれに合わせて変わる。
+- ルールの版を公開するとき、プロファイルの JSON Schema も公開した版のファイルとして固定する（`published/schemas/<id>/<版>.json`）。公開したプロファイルの版の JSON Schema は書き換えず、プロファイルの版を上げた後も、前の版の `$id` の URL で配信を続ける。固定の仕組みと、プロファイルの版とルールの版の対応は [releasing.md](releasing.md) にある。
 
 ### JSON Schema の読み込み方
 
