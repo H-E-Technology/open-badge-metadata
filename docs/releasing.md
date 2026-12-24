@@ -16,7 +16,7 @@
 
 プロファイルの版は、ルールの版と別に上げる。ルールの版を上げても、中身の変わらないプロファイルの版は上げない。対応は次のとおり。
 
-- **`microcredential` プロファイル**: その構造化データの決まりは、ルールの `schema.json` に埋め込まれている。このプロファイルの JSON Schema の中身を変えると `schema.json` も変わるので、ルールの版とプロファイルの版の両方を上げる。
+- **`microcredential` プロファイル**: その構造化データの決まりは、ルールの `schema.json` に埋め込まれている。このプロファイルの項目や決まりを変えると `schema.json` も変わるので、ルールの版とプロファイルの版の両方を上げる。プロファイルの名前と説明（`defineProfile()` の `title` と `description`）は `schema.json` に入らないので、それだけを変えたときは、プロファイルの版だけを上げる。
 - **ほかのプロファイル**（`eu-microcredential`、`completion-certificate`）: ルールのファイルには入らない。ルールの版と関係なく、プロファイルの版だけを上げる。
 - **公開する時点**: ルールの版を公開するとき、そのときのすべてのプロファイルの版の JSON Schema も公開する（`published/schemas/` に固定する）。今のルールの版が公開した版である間に、プロファイルの版を上げたときは、その版の JSON Schema を同じ PR で `published/schemas/` に足して公開する。今のルールの版が公開した版なのに、今のプロファイルの版の JSON Schema が `published/schemas/` に無いと、`tests/published.test.ts` が落ちる。
 - ルールの版を公開したときの、各プロファイルの版は、[CHANGELOG.md](../CHANGELOG.md) のその版の項に書く。
@@ -45,9 +45,15 @@
 
 | 仕組み | 確かめること | どこで |
 | --- | --- | --- |
-| ビルドの結果との比較 | 公開した版のファイルが、`dist/rule/` と `site/` のファイルとバイト単位で同じ。今の版が公開した版なら、ソースから作ったファイルが固定したファイルと同じでなければならないので、ソースを変えて公開した版のファイルが変わると落ちる。公開したプロファイルの版の JSON Schema も、`dist/schemas/` と `site/` の `$id` の URL のファイルと同じでなければならないので、公開したプロファイルの版のまま（版を上げ忘れて）プロファイルを変えると落ちる | `tests/build/published.test.ts`（`pnpm test:build`） |
-| 固定したファイルの変更の禁止 | `published/<ルール>/<版>/` と `published/schemas/<id>/` の下のファイルは、追加だけを許す。変更と削除（名前の変更を含む）は落とす | CI の「公開した版のファイル」（`scripts/check-published.ts`。PR の基のコミットと比べる） |
-| 公開した版の形 | 版の書き方（`v` と番号）、3 つのファイルがそろっていること、今の版より新しくないこと、JSON Schema の `$id` が今の公開先の URL であること（公開した後に公開先を変えていないこと）、公開先が試すための置き場所（パスに `draft` を含む）でないこと。プロファイルの JSON Schema は、`published/schemas/<id>/` に `<版>.json`（版は `x.y.z`）だけがあること、今のプロファイルの版より新しくないこと、`$id` が今の公開先の URL であること、公開先が試すための置き場所でないこと、今のルールの版が公開した版なら、すべてのプロファイルの今の版の JSON Schema があること | `tests/published.test.ts` |
+| ビルドの結果との比較 | 公開した版のファイルが、`dist/rule/` と `site/` のファイルとバイト単位で同じ。今の版が公開した版なら、ソースから作ったファイルが固定したファイルと同じでなければならないので、ソースを変えて公開した版のファイルが変わると落ちる | `tests/build/published.test.ts`（`pnpm test:build`） |
+| 固定したファイルの変更の禁止 | `published/<ルール>/<版>/` の下のファイルは、追加だけを許す。変更と削除（名前の変更を含む）は落とす | CI の「公開した版のファイル」（`scripts/check-published.ts`。PR の基のコミットと比べる） |
+| 公開した版の形 | 版の書き方（`v` と番号）、3 つのファイルがそろっていること、今の版より新しくないこと、JSON Schema の `$id` が今の公開先の URL であること（公開した後に公開先を変えていないこと）、公開先が試すための置き場所（パスに `draft` を含む）でないこと | `tests/published.test.ts` |
+
+公開したプロファイルの版の JSON Schema（`published/schemas/<id>/<版>.json`）も、同じ 3 つの仕組みで確かめる。
+
+- ビルドの結果との比較: `dist/schemas/<id>/<版>.json` と、`site/` の `$id` の URL のファイルとバイト単位で同じ。今のプロファイルの版が公開した版なら、ソースから作ったプロファイルの JSON Schema が固定したファイルと同じでなければならないので、公開したプロファイルの版のまま（版を上げ忘れて）プロファイルを変えると落ちる。
+- 固定したファイルの変更の禁止: `published/schemas/<id>/` の下のファイルも、追加だけを許す。
+- 公開したプロファイルの版の形: `published/schemas/<id>/` に `<版>.json`（版は `x.y.z`）だけがあること、今のプロファイルの版より新しくないこと、`$id` が今の公開先の URL であること、公開先が試すための置き場所でないこと。今のルールの版が公開した版なら、すべてのプロファイルの今の版の JSON Schema があること。
 
 ビルドは、公開した版のファイルを `published/` から写す。今の版でない公開した版は `dist/rule/` に、今のプロファイルの版でない公開したプロファイルの版は `dist/schemas/<id>/` に写し（`scripts/generate-json-schemas.ts`）、GitHub Pages で配信する `site/` には、公開したすべての版と、公開したすべてのプロファイルの版を `published/` から置く（`scripts/build-site.ts`）。
 
@@ -74,8 +80,7 @@
 
 1. 本番のドメインを取り、GitHub Pages に設定する（上の「公開先の切り替え」）。
 2. `src/rule.ts` の `RULE_BASE_URL` を本番の公開先にする（`draft` を含めない）。記載例と文書の URL をそろえる。
-3. 各プロファイルの版を決める（`0.1.0` のままにするか、上げるか）。`v1` を公開した後は、プロファイルの JSON Schema の中身を変えるたびに版を上げる。
-4. `pnpm build` の後、`dist/rule/microcredential/v1/` の 3 つのファイルを `published/microcredential/v1/` に写す。各プロファイルの今の版の `dist/schemas/<id>/<版>.json` を `published/schemas/<id>/<版>.json` に写す。`published/README.md` の「まだ公開した版は無い」を消す。
+3. 各プロファイルの版を決める（`0.1.0` のままにするか、上げるか）。`v1` を公開した後は、プロファイルの JSON Schema の中身を変えるたびに版を上げる。そのうえで `pnpm build` の後、`dist/rule/microcredential/v1/` の 3 つのファイルを `published/microcredential/v1/` に写し、各プロファイルの今の版の `dist/schemas/<id>/<版>.json` を `published/schemas/<id>/<版>.json` に写す。`published/README.md` の「まだ公開した版は無い」を消す。
 
    ```bash
    mkdir -p published/microcredential/v1
@@ -87,30 +92,25 @@
    done
    ```
 
-5. [CHANGELOG.md](../CHANGELOG.md) の「未公開」を、パッケージの版 `1.0.0` とルールの版 `v1` の公開の項にし、公開した各プロファイルの版を書く。`package.json` の `version` を `1.0.0` にする。
-6. PR を作り、CI（`pnpm test:build` と「公開した版のファイル」）が通ることを確かめてからマージする。GitHub Pages は、`published/` のファイルを配信する。
-7. 配信を確かめる。3 つのファイルとプロファイルの JSON Schema の URL が、転送なしに `200` を返すこと、`Access-Control-Allow-Origin: *` が付くこと、中身が `published/` のファイルとバイト単位で同じことを見る。
+4. [CHANGELOG.md](../CHANGELOG.md) の「未公開」を、パッケージの版 `1.0.0` とルールの版 `v1` の公開の項にし、公開した各プロファイルの版を書く。`package.json` の `version` を `1.0.0` にする。
+5. PR を作り、CI（`pnpm test:build` と「公開した版のファイル」）が通ることを確かめてからマージする。GitHub Pages は、`published/` のファイルを配信する。
+6. 配信を確かめる。3 つのファイルとプロファイルの JSON Schema の URL が、転送なしに `200` を返すこと、`Access-Control-Allow-Origin: *` が付くこと、中身が `published/` のファイルとバイト単位で同じことを見る。
 
    ```bash
-   for f in context.json schema.json test-vectors.json; do
-     url="<公開先>/microcredential/v1/$f"
-     curl -sI "$url" | grep -iE '^(HTTP|location|access-control-allow-origin)'
-     curl -s "$url" | cmp - "published/microcredential/v1/$f" && echo "$f: 同じ"
-   done
-   for f in published/schemas/*/*.json; do
+   for f in published/microcredential/v1/*.json published/schemas/*/*.json; do
      url="<公開先>/${f#published/}"
      curl -sI "$url" | grep -iE '^(HTTP|location|access-control-allow-origin)'
      curl -s "$url" | cmp - "$f" && echo "$f: 同じ"
    done
    ```
 
-8. マージしたコミットに `v1.0.0` のタグを付け、npm に公開する。
+7. マージしたコミットに `v1.0.0` のタグを付け、npm に公開する。
 
 ## v2 を足す手順
 
 1. `src/rule.ts` の `RULE_VERSION` を `v2` にする。`v1` は `published/microcredential/v1/` に残り、ビルドは `v1` のファイルも `dist/` と `site/` に置く。
-2. 項目、語彙、言い回し、検証の決まりを変える。照合用のデータも足す。`microcredential` プロファイルの JSON Schema が変わるなら、プロファイルの版も上げる（上げないと、公開したプロファイルの版の JSON Schema と違うので `pnpm test:build` が落ちる）。ほかのプロファイルを変えたときも、そのプロファイルの版を上げる。上げたプロファイルの版は、`v2` を公開するまで公開前で、何度でも変えられる。`v2` は公開する前なので、何度でも変えられる。`RULE_VERSION` を上げたまま main に入れると、公開先の `v2` の URL で、公開前の `v2` のファイルが配信される（配信のトップページに「公開前の版」と出る）。公開前の版の URL は、バッジに入れない。
-3. 公開するときは、`dist/rule/microcredential/v2/` の 3 つのファイルを `published/microcredential/v2/` に写す。プロファイルの JSON Schema も、v1 の手順の 4 と同じコマンドで `published/schemas/` に写す。`dist/schemas/<id>/` の、前に公開したプロファイルの版のファイルは `published/schemas/` から写したものなので、中身は変わらず、`published/schemas/` にまだ無い今のプロファイルの版だけが足される。CHANGELOG にパッケージのメジャーの版（`2.0.0`）とルールの版 `v2` の項と、公開した各プロファイルの版を書く。以降は v1 の手順の 6〜8 と同じ。
+2. 項目、語彙、言い回し、検証の決まりを変える。照合用のデータも足す。`v2` は公開する前なので、何度でも変えられる。`microcredential` プロファイルの JSON Schema が変わるなら、プロファイルの版も上げる（上げないと、公開したプロファイルの版の JSON Schema と違うので `pnpm test:build` が落ちる）。上げたプロファイルの版は、`v2` を公開するまで公開前で、何度でも変えられる。`RULE_VERSION` を上げたまま main に入れると、公開先の `v2` の URL で、公開前の `v2` のファイルが配信される（配信のトップページに「公開前の版」と出る）。公開前の版の URL は、バッジに入れない。
+3. 公開するときは、`dist/rule/microcredential/v2/` の 3 つのファイルを `published/microcredential/v2/` に写す。プロファイルの JSON Schema も、v1 の手順の 3 のコマンドの `for` の部分で `published/schemas/` に写す。`dist/schemas/<id>/` の、前に公開したプロファイルの版のファイルは `published/schemas/` から写したものなので、中身は変わらず、`published/schemas/` にまだ無い今のプロファイルの版だけが足される。CHANGELOG にパッケージのメジャーの版（`2.0.0`）とルールの版 `v2` の項と、公開した各プロファイルの版を書く。以降は v1 の手順の 5〜7 と同じ。
 
 `v1` を残すこと:
 
