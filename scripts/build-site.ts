@@ -9,7 +9,7 @@
 //     site/draft/schemas/microcredential/<版>.json ができる。
 //     RULE_BASE_URL が独自のドメイン（https://<ドメイン>）なら、
 //     site/microcredential/v1/context.json ができる（scripts/published.ts の sitePathSegments()）
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { RULE_BASE_URL, RULE_VERSION, profileSchemaUrl, profiles } from "../src/index.ts";
 import {
@@ -49,14 +49,15 @@ const publishedProfiles = publishedProfileSchemas();
 const unpublishedProfiles = profiles.filter(
   (p) => !publishedProfiles.some((q) => q.id === p.id && q.version === p.version),
 );
+/** 公開したプロファイルの版の名前は、固定したファイルの title から取る（今の名前と違うことがある） */
+const frozenTitle = (file: string, id: string): string => {
+  const { title } = JSON.parse(readFileSync(file, "utf8")) as { title?: unknown };
+  return typeof title === "string" ? title : id;
+};
 const profileSchemaEntries = [
-  ...publishedProfiles.map(({ id, version }) => ({ id, version, published: true })),
-  ...unpublishedProfiles.map(({ id, version }) => ({ id, version, published: false })),
-].map((entry) => ({
-  ...entry,
-  title: profiles.find((p) => p.id === entry.id)?.title ?? entry.id,
-  url: profileSchemaUrl(entry),
-}));
+  ...publishedProfiles.map(({ id, version, file }) => ({ id, version, title: frozenTitle(file, id), published: true })),
+  ...unpublishedProfiles.map(({ id, version, title }) => ({ id, version, title, published: false })),
+].map((entry) => ({ ...entry, url: profileSchemaUrl(entry) }));
 for (const profile of profiles) {
   copyTo(join(root, "dist", "schemas", profile.id, `${profile.version}.json`), profileSchemaUrl(profile));
 }
