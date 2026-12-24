@@ -1,0 +1,58 @@
+name: Publish
+
+# v<パッケージの版> のタグ（例: v1.0.0）を push したときに、npm に出所の証明（provenance）を付けて公開する。
+# 手順と、公開の前に npm と GitHub で用意することは docs/releasing.md にある。
+# タグの push のほかでは動かない（PR、main への push、マージでは動かない）。
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 承認者と、使えるタグ（v*）の制限は、GitHub の environment「npm」の設定で付ける。
+    # environment を先に作らずにこのジョブが動くと、保護の規則が無い environment が自動で作られる
+    environment: npm
+    permissions:
+      contents: read
+      # npm の trusted publishing（OIDC）で公開し、出所の証明を作るのに要る
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # タグのコミットが main にあるかを確かめるため、main の履歴も取る
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: pnpm
+      - name: タグがパッケージの版と同じで、main のコミットに付いている
+        id: release
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::タグ $GITHUB_REF_NAME が package.json の版 v$version と違います"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::タグ $GITHUB_REF_NAME のコミットが main にありません"
+            exit 1
+          fi
+          # 試用の版（1.0.0-rc.0 など）は latest にせず next の dist-tag で出す
+          case "$version" in
+            *-*) echo "dist-tag=next" >> "$GITHUB_OUTPUT" ;;
+            *) echo "dist-tag=latest" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - run: pnpm install --frozen-lockfile
+      # prepublishOnly が、pnpm typecheck・pnpm test・pnpm build・pnpm test:build を順に動かし、
+      # どれかが落ちれば公開しない。--provenance を付けると、出所の証明を作れないときに公開せず落ちる
+      # （付けないと、pnpm は trusted publishing で出所の証明を自動で付けるが、作れなくても警告だけで公開する）
+      - name: npm に公開する
+        env:
+          DIST_TAG: ${{ steps.release.outputs.dist-tag }}
+        run: pnpm publish --provenance --access public --tag "$DIST_TAG"
