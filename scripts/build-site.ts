@@ -46,18 +46,17 @@ const copyTo = (from: string, url: string): void => {
   cpSync(from, file);
 };
 const publishedProfiles = publishedProfileSchemas();
-const isPublishedProfile = (id: string, version: string): boolean =>
-  publishedProfiles.some((p) => p.id === id && p.version === version);
+const unpublishedProfiles = profiles.filter(
+  (p) => !publishedProfiles.some((q) => q.id === p.id && q.version === p.version),
+);
 const profileSchemaEntries = [
-  ...profiles.map((profile) => ({ id: profile.id, version: profile.version, title: profile.title })),
-  ...publishedProfiles.map(({ id, version }) => ({
-    id,
-    version,
-    title: profiles.find((p) => p.id === id)?.title ?? id,
-  })),
-]
-  .filter((entry, i, all) => all.findIndex((e) => e.id === entry.id && e.version === entry.version) === i)
-  .map((entry) => ({ ...entry, url: profileSchemaUrl(entry), published: isPublishedProfile(entry.id, entry.version) }));
+  ...publishedProfiles.map(({ id, version }) => ({ id, version, published: true })),
+  ...unpublishedProfiles.map(({ id, version }) => ({ id, version, published: false })),
+].map((entry) => ({
+  ...entry,
+  title: profiles.find((p) => p.id === entry.id)?.title ?? entry.id,
+  url: profileSchemaUrl(entry),
+}));
 for (const profile of profiles) {
   copyTo(join(root, "dist", "schemas", profile.id, `${profile.version}.json`), profileSchemaUrl(profile));
 }
@@ -100,8 +99,8 @@ ${versionSections.join("\n")}
 <ul>
 ${profileSchemaEntries
   .map(
-    ({ title, version, url, published }) =>
-      `<li><a href="${url}">${title}（${version}）</a>${published ? "" : "（公開前）"}</li>`,
+    ({ id, title, version, url, published }) =>
+      `<li><a href="${url}">${title}</a>（<code>${id}</code> の版 ${version}${published ? "" : "、公開前"}）</li>`,
   )
   .join("\n")}
 </ul>
