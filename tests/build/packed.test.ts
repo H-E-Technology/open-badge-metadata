@@ -20,7 +20,7 @@ import { CREDENTIAL_SCHEMA_URL, RULE_BASE_URL } from "../../src/index.ts";
 /*
  * pnpm pack で作った包みを、新しいプロジェクトに入れて使う（pnpm build の後。pnpm test:build）。
  * 利用者と同じく、パッケージ名と package.json の exports を通して読む。
- * - README.md の「使い方」の TypeScript の例と、docs/storage-rule.md の Ajv の例を、書かれたとおりに
+ * - README.md の TypeScript の例（すべて）と、docs/storage-rule.md の Ajv の例を、書かれたとおりに
  *   つないだコードを、ES モジュールの JavaScript として動かし、TypeScript（NodeNext と Bundler）で型を確かめて動かす
  * - CommonJS（JavaScript と、TypeScript の .cts）から require() で読んで動かす
  *
@@ -168,8 +168,11 @@ afterAll(() => {
 });
 
 describe("文書の例", () => {
-  it("README.md の「使い方」の TypeScript の例が 3 つあり、docs/storage-rule.md に Ajv の例がある", () => {
-    expect(readmeBlocks).toHaveLength(3);
+  it("README.md の TypeScript の例に、validateMetadata()、validateBadge()、JSON Schema の読み込みがあり、docs/storage-rule.md に Ajv の例がある", () => {
+    const readme = readmeBlocks.join("\n");
+    for (const used of ["validateMetadata(", "validateBadge(", "/schemas/microcredential.json"]) {
+      expect(readme).toContain(used);
+    }
     expect(ajvBlock).toBeDefined();
   });
 });
