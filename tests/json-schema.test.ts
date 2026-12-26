@@ -554,6 +554,23 @@ const descriptorCases: [name: string, change: (d: Json) => void, valid: boolean]
   ["総学習時間が 10 時間未満", (d) => (d.learnerEffort.totalHours = 5), false],
   ["決まりに無い項目名", (d) => (d.learnerEffort.totalHour = 90), false],
   ["言語タグの書式に合わない", (d) => (d.languages = ["日本語"]), false],
+  ["テキストのキーが言語タグの書式に合わない", (d) => (d.learningOutcomes[0].description = { 日本語: "成果" }), false],
+  // JSON.parse() は __proto__ を普通のキーとして残す。zod の z.record() は __proto__ を確かめずに飛ばすので、先に断る
+  [
+    "学修成果のテキストに __proto__ のキー（JSON.parse() で読んだもの）",
+    (d) => (d.learningOutcomes[0].description = JSON.parse('{"__proto__":"偽の文","ja":"成果"}')),
+    false,
+  ],
+  [
+    "質保証の名前のテキストに __proto__ のキーだけ",
+    (d) => (d.qualityAssurance.internal.name = JSON.parse('{"__proto__":"偽の文"}')),
+    false,
+  ],
+  [
+    "前提条件のテキストに __proto__ のキー",
+    (d) => (d.prerequisites[0].description = JSON.parse('{"ja":"前提","__proto__":{"en":"x"}}')),
+    false,
+  ],
   ["同じ言語を重ねる", (d) => (d.languages = ["ja", "ja"]), false],
   ["授業時間が総学習時間と同じ", (d) => (d.learnerEffort.contactHours = 90), true],
   ["総学習時間が 0.25 の倍数の小数", (d) => (d.learnerEffort.totalHours = 90.75), true],
@@ -1290,6 +1307,16 @@ describe("ほかのプロファイルの JSON Schema", () => {
         cc({ certificateNumber: "A\nB\u202e" }),
       ],
       ["grade が幅の無い文字だけ", completionCertificateProfile, cc({ grade: "\u200b" })],
+      [
+        "programName に __proto__ のキー（JSON.parse() で読んだもの）",
+        completionCertificateProfile,
+        cc({ programName: JSON.parse('{"__proto__":"偽の文","ja":"講座"}') }),
+      ],
+      [
+        "awardingBody の名前に __proto__ のキー（JSON.parse() で読んだもの）",
+        euMicrocredentialProfile,
+        eu({ awardingBody: [{ ...validEuMicrocredential.awardingBody[0], name: JSON.parse('{"__proto__":"x","ja":"大学"}') }] }),
+      ],
       ["totalHours が 1e300", completionCertificateProfile, cc({ totalHours: 1e300 })],
       ["totalHours が 0.1", completionCertificateProfile, cc({ totalHours: 0.1 })],
       ["totalHours が 100000.25", completionCertificateProfile, cc({ totalHours: 100000.25 })],

@@ -56,6 +56,22 @@ const checked = validateBadge(badge);
 if (!checked.success) console.error(checked.issues);
 ```
 
+落ちたときの `issues` は、zod の指摘（`ZodIssue`）の配列です。1 件ごとに、`path` が直す項目の場所（例: `["credentialSubject", "achievement", "microCredentialDescriptors", "learnerEffort", "totalHours"]`）、`message` が直し方を示します。
+
+```ts
+if (!checked.success) {
+  for (const issue of checked.issues) console.error(`${issue.path.join(".")}: ${issue.message}`);
+}
+```
+
+このルールの決まり（言語タグ、テキストの値、URL、文章との一致など）の `message` は日本語です。型の違い、決まりに無い項目、語彙に無い値などの、zod が共通で出す `message` は、zod の既定では英語です（例: `Invalid input: expected number, received string`）。日本語にするには、利用する側で zod の設定を変えます。zod は `peerDependencies` なので、利用する側の zod の設定が、このパッケージのスキーマにもかかります。
+
+```ts
+import { z } from "zod";
+
+z.config(z.locales.ja()); // 例: 「無効な入力: 数値が期待されましたが、stringが入力されました」
+```
+
 JSON Schema はパッケージ内のファイルとして読めます。
 
 ```ts

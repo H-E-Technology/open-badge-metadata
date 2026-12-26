@@ -217,6 +217,43 @@ describe("validateBadge", () => {
   });
 });
 
+describe("エラーの文", () => {
+  /** 落ちた項目の場所と文 */
+  const issuesOf = (input: unknown): [path: string, message: string][] => {
+    const result = validateBadge(input);
+    return result.success ? [] : result.issues.map((issue) => [issue.path.join("."), issue.message]);
+  };
+
+  it.each([
+    ["無い", undefined],
+    ["文字列", "https://example.org/schema.json"],
+    ["type の無いオブジェクト", { id: CREDENTIAL_SCHEMA_URL }],
+  ])("credentialSchema が%s: 何を書くかを、このルールの JSON Schema の URL と合わせて示す", (_, value) => {
+    const input = withChange((b) => {
+      (b as Record<string, unknown>).credentialSchema = value;
+    });
+    const issues = issuesOf(input);
+    expect(issues.length).toBeGreaterThan(0);
+    expect(issues.map(([path]) => path).every((path) => path === "credentialSchema")).toBe(true);
+    const shape = issues.find(([, message]) => message.includes("id と type を持つオブジェクトか、その配列"));
+    expect(shape?.[1]).toContain(CREDENTIAL_SCHEMA_URL);
+  });
+
+  it("構造化データのテキストの __proto__ のキー（JSON.parse() で読んだもの）を、その場所で落とす", () => {
+    const text = JSON.stringify(exampleBadge).replace(
+      '"learningOutcomes":[{"description":{',
+      '"learningOutcomes":[{"description":{"__proto__":"偽の文",',
+    );
+    expect(text).toContain('"__proto__":"偽の文"');
+    expect(issuesOf(JSON.parse(text))).toEqual([
+      [
+        "credentialSubject.achievement.microCredentialDescriptors.learningOutcomes.0.description.__proto__",
+        "テキストのキーは、BCP 47 の言語タグ（ja、en、zh-Hant など）で書いてください",
+      ],
+    ]);
+  });
+});
+
 describe("URL のスキーム", () => {
   const validate = new Ajv2019({ strict: false, validateFormats: false }).compile(
     toCredentialJsonSchema(),

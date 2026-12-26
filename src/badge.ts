@@ -73,7 +73,9 @@ export const MicroCredentialBadge = z
     }),
     /** 発行日 */
     validFrom: DateTimeZ,
-    credentialSchema: z.union([CredentialSchemaEntry, z.array(CredentialSchemaEntry)]),
+    credentialSchema: z.union([CredentialSchemaEntry, z.array(CredentialSchemaEntry)], {
+      error: `credentialSchema は、id と type を持つオブジェクトか、その配列で書いてください（このルールの JSON Schema ${CREDENTIAL_SCHEMA_URL} の type は ${SCHEMA_VALIDATOR_TYPE}）`,
+    }),
     credentialSubject: z
       .looseObject({
         id: z.string().min(1).optional(),
