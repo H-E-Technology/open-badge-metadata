@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  ARRAY_MAX_ITEMS,
   AssessmentMethod,
+  LANGUAGES_MAX,
   narrativeTestVectors,
   toCriteriaNarrative,
   validateBadge,
@@ -54,10 +56,14 @@ const withItems = (name: (typeof ARRAY_NAMES)[number], n: number): MicroCredenti
   descriptorsWithItems([name], n);
 
 /**
- * 要素の数。上限は決めていない（JSON Schema に maxItems は無い）ので、多い件数として 64 件も確かめる。
+ * 要素の数。少ない件数と、上限の件数（docs/storage-rule.md の 4 章。languages は LANGUAGES_MAX、ほかは ARRAY_MAX_ITEMS）を確かめる。
  * 評価の方法は、語彙の 9 区分すべても確かめる
  */
-const COUNTS = [1, 2, 3, 4, 8, 64] as const;
+const COUNTS = [1, 2, 3, 4, 8] as const;
+
+/** name の配列の件数の上限 */
+const maxItemsOf = (name: (typeof ARRAY_NAMES)[number]): number =>
+  name === "languages" ? LANGUAGES_MAX : ARRAY_MAX_ITEMS;
 
 describe("照合用データ（test-vectors.json）の構造化データで組んだバッジ", () => {
   it.each(narrativeTestVectors.map((v) => [v.name, v] as const))(
@@ -72,7 +78,7 @@ describe("照合用データ（test-vectors.json）の構造化データで組�
 });
 
 describe.each(ARRAY_NAMES)("%s の要素の数", (name) => {
-  const counts = name === "assessments" ? [...COUNTS, ASSESSMENT_METHODS.length] : COUNTS;
+  const counts = [...COUNTS, ...(name === "assessments" ? [ASSESSMENT_METHODS.length] : []), maxItemsOf(name)];
   it.each(counts)("%i 件でも署名して、署名を確かめられる", async (n) => {
     const badge = badgeOf(withItems(name, n));
     expect(arrayIn(descriptorsOf(badge), name)).toHaveLength(n);
@@ -109,8 +115,10 @@ describe("中身の近い要素が並ぶとき", () => {
     expect(validateBadge(signed).success).toBe(true);
   });
 
-  it("すべての配列を 64 件にしても、署名して、署名を確かめられる", async () => {
-    const signed = await sign(badgeOf(descriptorsWithItems(ARRAY_NAMES, 64)));
+  it("すべての配列を上限の件数にしても、署名して、署名を確かめられる", async () => {
+    const descriptors: Json = descriptorsWithItems(ARRAY_NAMES, ARRAY_MAX_ITEMS);
+    descriptors.languages = descriptors.languages.slice(0, LANGUAGES_MAX);
+    const signed = await sign(badgeOf(descriptors as MicroCredentialDescriptors));
     expect(await verify(signed)).toBe(true);
     expect(validateBadge(signed).success).toBe(true);
   });

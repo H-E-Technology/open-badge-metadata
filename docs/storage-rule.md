@@ -83,6 +83,38 @@
 - 配列の要素の重なり（上の「同じ内容の要素」）は、JSON Schema では `uniqueItems` で確かめる。`uniqueItems` はキーの順を無視して比べるが、言語タグの大文字小文字は区別するので、大文字小文字だけが違うテキストを持つ要素の重なりは、`validateMetadata()` と `validateBadge()` だけが確かめる。
 - フレームワークは、質保証の記述子に「本フレームワークに準拠していること」を書くよう求めている。これはガイドライン 3.0 どおり `achievement.alignment` にフレームワークの名前と URL を入れることで示し、ここには重ねて持たない。
 
+### 配列の件数と文字列の長さの上限
+
+配列の件数、テキストの言語の数、文字列の長さには、次の上限がある。`validateMetadata()`、`validateBadge()`、配信する JSON Schema（`schema.json` とプロファイルの JSON Schema）は、どれも同じ上限で確かめる。
+
+| 対象 | 上限 | JSON Schema |
+| --- | --- | --- |
+| 配列（構造化データのすべての配列と `alignment` の `type`、バッジ本体の `@context`、`type`、`credentialSchema`（配列で書くとき）、`credentialSubject.identifier`、`achievement.alignment`、ほかのプロファイルの配列） | 100 件 | `maxItems` |
+| 授業言語（`languages`） | 10 件 | `maxItems` |
+| テキストの言語の数（キーの数） | 10 | `maxProperties` |
+| テキストの値（テキストの各言語の値、`alignment` の `targetName`、`targetCode`、`targetDescription`、`targetFramework`、`levels` の `framework` と `value`、`recognitions[].scheme`、ほかのプロファイルの文字列の項目）と、バッジ本体の発行機関の名前（`issuer.name`）、名称（`achievement.name`）、内容（`achievement.description`） | 10,000 文字 | `maxLength` |
+| URL の項目と、ほかのプロファイルの組織の識別子 | 2,048 文字 | `maxLength` |
+| 言語タグ（テキストのキーと `languages` の値） | 2,048 文字 | `maxLength`（テキストのキーは `propertyNames` の `maxLength`） |
+
+- 上限が無いと、2 つのことが起きる。JSON Schema の `uniqueItems` は、要素がオブジェクトの配列では要素どうしを総当たりで比べるので、検証の時間が件数の 2 乗で増える（Ajv で、1 万件で約 4 秒、2 万件で約 18 秒）。また、テキストの値などの `pattern` は、とても長い値（V8 で約 800 万文字。言語タグは約 550 万文字）で例外（`RangeError: Maximum call stack size exceeded`）を投げる。上限があれば、どちらも起きない。
+- 授業言語の件数は、テキストの言語の数と同じ 10 にしている。どちらも言語を並べるものだからである。
+- 長さはコードポイントで数える。JSON Schema の `maxLength` と同じ数え方で、U+10000 以上の文字（絵文字など。UTF-16 では 2 単位）も 1 文字に数える。`validateMetadata()` と `validateBadge()` も同じ数え方をするので、上限の近くでも JSON Schema と結果が割れない（zod の `.max()` は UTF-16 の単位で数えるので使わない）。
+- `validateMetadata()` と `validateBadge()` は、上限より長い値を、正規表現に掛ける前に長さで断る。とても長い値でも例外を投げず、`success: false` を返す。エラーの文に値は入れない。テキストの言語の数とキーの長さは、言語ごとの値を確かめる前に断る。
+- 10,000 文字を超える内容（長い講座の説明など）は、`achievement.description` にも書けない。
+- すべての配列とテキストの言語の数と文字列を上限いっぱいにしたバッジ（JSON で約 380 MB）でも、`validateBadge()` と、`schema.json` の検証（Ajv）は 1 秒以内に終わる（手元でそれぞれ約 0.6 秒と約 0.55 秒）。テスト（`tests/limits.test.ts`）は、機械の速さの揺れで落ちないよう、3 秒をしきい値にして確かめている。
+
+次の文字列には上限を付けない。どれも、このルールは正規表現を掛けないか、長くなりうる部分が 1 種類の文字の繰り返しだけの正規表現を掛け、`uniqueItems` も掛けないので、長い値でも、検証の時間は長さに比例するだけで、例外を投げない。どれかを数百万文字にしても、`validateBadge()` と `validateMetadata()` が例外を投げないことを確かめている（`tests/limits.test.ts`）。
+
+| 項目 | 上限を付けない理由 |
+| --- | --- |
+| `issuer.id`、`credentialSubject.id`、`credentialSchema` の `id` と `type`、バッジ本体の `type` の値 | OB 3.0・VC から引き継いだ識別子と型で、このルールは空でないことだけを確かめる。DID（`did:jwk` など）は長くなりうるので、上限で正しい値を落とさないようにする |
+| `criteria.narrative` | 構造化データから作る文章で、構造化データと一致することを確かめる。長さは構造化データの上限で決まる |
+| `validFrom` | 日時の形で確かめる。長くなりうるのは秒の小数の桁だけである |
+| `alignment` の `targetType` | 決まった値か、`ext:` の後に英数字と `.`、`-`、`_` を続けた値（OB 3.0 の `AlignmentTargetType`）で確かめる |
+| ほかのプロファイルの日付と国コード | 形（`YYYY-MM-DD`、大文字 2 文字）で長さが決まる |
+
+`@context` の値と `credentialSubject.identifier` の要素の中身、このルールが確かめずに通す OB 3.0 本体の項目（`image`、`evidence` など）は、確かめないので、上限も付けない。画像を `data:` の URL で入れた `image` も、そのまま通る。
+
 ### OB 3.0 本体の項目を使わない理由
 
 OB 3.0 本体にも近い項目があるが、次の理由で、上の記述子の格納先にはしない。意味が合う場合に併記するのは構わない。
@@ -165,6 +197,7 @@ TypeScript 以外で検証するときは、JSON Schema の検証ツールに次
 - URL の項目に `format: "uri"` を書いている。Ajv の既定の設定（strict モード）は、知らない `format` があると例外を出すので、ajv-formats を足す（`format` を確かめない `validateFormats: false` でもよい）。URL の項目は `pattern` で RFC 3986 の URI の形を確かめているので、`format` を確かめても確かめなくても、結果は同じになる。
 - `schema.json` の `@context` は、1 番目と 2 番目の値を `items`（配列で書く形）で確かめ、3 番目以降にもコンテキストを書けるようにしている。Ajv の strict モードは、3 番目以降を書ける `items` に `strictTuples` の警告を出す（Ajv は、`items` の値の数と `minItems` が同じで、`maxItems` も同じか `additionalItems: false` のときだけ警告を出さない）。警告は読み込みを止めず、検証の結果も変えない。警告を消すには、`strictTuples: false` を足す。
 - プロファイルの JSON Schema は、ajv-formats を足した既定の設定で、例外も警告も無く読み込める。
+- Ajv は、`allErrors` を付けない既定の設定で使う。既定の設定では、配列の件数や文字列の長さの上限（4 章）で落ちた値に、`uniqueItems` や `pattern` を当てない。`allErrors: true` にすると、上限を超えた値にもすべての決まりを当てるので、上限を大きく超えた配列では検証が長く掛かり（2 万件で 10 秒を超える）、とても長い文字列では `pattern` が例外を投げる。
 - `pattern` は、JSON Schema の仕様が求めるとおり、ECMAScript（ECMA-262）の正規表現として読む。ただし、多くの検証ツールは自分の言語の正規表現をそのまま使うので、このルールの `pattern` は、ECMAScript の正規表現（`u` フラグを付けても付けなくても）と Python の `re`（Python の jsonschema が使う `re.search`）で同じ結果になる書き方にしている。テストで、配信するすべての `pattern` をこの 3 通りで当て、結果が同じになることを確かめている（`tests/pattern.test.ts`）。
 - そのため、`pattern` に `$`、`\d`、`\s`、`\S`、`\w` を使わない。`$` は、Python では末尾の改行 1 つの前に、Java では末尾の行末（`\n`、`\r\n`、`\r`、U+0085、U+2028、U+2029）の前にも合い、末尾に改行のある値を通してしまうので、値の終わりは `(?![\s\S])`（後ろに文字が無い）で書く。`\d` と `\s` は、合う文字が言語によって違う（Python の `\d` は全角数字に合い、Python の `\s` には U+FEFF が入らない）ので、`[0-9]` と、文字を並べた形で書く。空白は、ECMAScript の `\s` の文字（タブ、LF、VT、FF、CR、空白、U+00A0、U+1680、U+2000〜U+200A、U+2028、U+2029、U+202F、U+205F、U+3000、U+FEFF）とする。発行日（`validFrom`）と日付の項目の `pattern` も、zod が出すもの（`\d` と `$` を使う）ではなく、この書き方にしている。
 - Go の `regexp` は、`\uXXXX` の書き方と先読み（`(?!…)`）を読めないので、このルールの JSON Schema を読み込めない。テキストの値の `pattern` は対になっていないサロゲートの範囲（`\ud800-\udfff`）を使い、これは Go の文字列では書けないので、Go で読める書き方にはしない。Go で検証するときは、`pattern` を ECMAScript の正規表現で読む検証ツールを使う。Java の `Pattern` など、ほかの正規表現では確かめていない。
@@ -351,8 +384,9 @@ ajv-formats は CommonJS のパッケージで、関数そのものと、同じ�
   - 対になっていないサロゲートは使えない。
   - 前後の空白と改行は取り除かずに、書かれたとおりに扱う。
 - `@context` と `credentialSchema` が、5 章のとおりに入っている。`@context` は、1 番目と 2 番目を位置で、拡張用とこのルールのコンテキストを 3 番目以降に含まれているかで確かめる。
+- 配列の件数、テキストの言語の数、文字列の長さが、4 章の上限を超えていない。
 
-このパッケージの `validateBadge()` が、上の 5 つを確かめる。`schema.json` は、このうち文章との一致のほかを、JSON Schema で書けるかぎり確かめる（5 章）。署名と、OB 3.0 本体の項目の細かい形（上に書いたことのほか）は確かめない。`schema.json` は、発行日を `format: "date-time"` と、`format` を確かめない検証ツールのための `pattern` で確かめ、名前と内容を `pattern` で確かめる。名前と内容の `pattern` は、4 章のテキストの値の `pattern` と同じ形（先頭の空白と何も見えない文字、最初の見える文字、残り、の順に読む）で、改行とタブ（`\x09\x0a\x0d\u2028\u2029`）を使える文字と先頭の文字に足し、使えない制御文字を `\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f` にしたものである。合わない値でも、判定は値の長さに比例する時間で終わる。
+このパッケージの `validateBadge()` が、上の 6 つを確かめる。`schema.json` は、このうち文章との一致のほかを、JSON Schema で書けるかぎり確かめる（5 章）。署名と、OB 3.0 本体の項目の細かい形（上に書いたことのほか）は確かめない。`schema.json` は、発行日を `format: "date-time"` と、`format` を確かめない検証ツールのための `pattern` で確かめ、名前と内容を `pattern` で確かめる。名前と内容の `pattern` は、4 章のテキストの値の `pattern` と同じ形（先頭の空白と何も見えない文字、最初の見える文字、残り、の順に読む）で、改行とタブ（`\x09\x0a\x0d\u2028\u2029`）を使える文字と先頭の文字に足し、使えない制御文字を `\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f` にしたものである。合わない値でも、判定は値の長さに比例する時間で終わる。
 
 確かめてあること:
 
@@ -360,7 +394,7 @@ ajv-formats は CommonJS のパッケージで、関数そのものと、同じ�
 - 7 章の記載例と、照合用データの構造化データで組んだバッジは、OB 3.0 本体の JSON Schema と、このルールの JSON Schema の両方を通る。記載例は `examples/microcredential-badge.json` にあり、7 章の JSON と同じ内容である。OB 3.0 本体の JSON Schema は、1EdTech が公開しているものの写し（`tests/vendor/`）を、format の検証も含めて当てている（`tests/ob3-schema.test.ts`）。
 - `schema.json` と `validateBadge()`、プロファイルの JSON Schema と `validateMetadata()` は、テストで使う書き換えの例のすべてで同じ結果になる（5 章で挙げた、JSON Schema では確かめない決まりを除く）。JSON Schema は、`format` を確かめない検証ツールと、ajv-formats で `format` も確かめる検証ツールの両方で当てている（`tests/json-schema.test.ts`）。また、`schema.json` は Ajv2019 + ajv-formats の既定の設定で例外を出さず（警告は `@context` の `strictTuples` だけ）、`strictTuples: false` を足すと警告も出さない。プロファイルの JSON Schema は、Ajv2020 + ajv-formats の既定の設定で例外も警告も出さない。
 - 照合用データ（`test-vectors.json`）の構造化データは、どれも JSON-LD の処理系で展開できる。照合用データには、4 章のすべての項目（URL の項目と、`alignment` の 7 項目を含む）が入っている。
-- 照合用データのすべての構造化データと、それぞれの配列を 1・2・3・4・8・64 件（評価の方法は語彙の 9 区分も）にした構造化データで組んだバッジは、jsonld.js の既定の設定のまま `eddsa-rdfc-2022` で署名して、署名を確かめられる（`tests/signed-arrays.test.ts`）。配列の件数に上限は無い。署名した後で、配列の要素を 1 つ消す、足す、書き換えると、署名が通らない。配列だけを並べ替えると、署名は通るが、文章と一致しなくなり `validateBadge()` で落ちる。並べ替えた順に文章を作り直すと、署名が通らない。
+- 照合用データのすべての構造化データと、それぞれの配列を 1・2・3・4・8 件と上限の件数（4 章。100 件、`languages` は 10 件）にした構造化データ（評価の方法は語彙の 9 区分も）で組んだバッジは、jsonld.js の既定の設定のまま `eddsa-rdfc-2022` で署名して、署名を確かめられる（`tests/signed-arrays.test.ts`）。すべての配列を上限の件数にした構造化データでも、署名して確かめられる。署名した後で、配列の要素を 1 つ消す、足す、書き換えると、署名が通らない。配列だけを並べ替えると、署名は通るが、文章と一致しなくなり `validateBadge()` で落ちる。並べ替えた順に文章を作り直すと、署名が通らない。
 
 ## 参考
 

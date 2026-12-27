@@ -1,6 +1,13 @@
+import exampleBadge from "../examples/microcredential-badge.json" with { type: "json" };
 import {
+  ARRAY_MAX_ITEMS,
   AssessmentMethod,
+  LANGUAGES_MAX,
+  LANGUAGE_TAG_MAX_LENGTH,
+  TEXT_MAX_LENGTH,
+  URL_MAX_LENGTH,
   narrativeTestVectors,
+  toCriteriaNarrative,
   type CompletionCertificateMetadata,
   type EuMicrocredentialMetadata,
   type MicroCredentialDescriptors,
@@ -136,3 +143,144 @@ export const validCompletionCertificate: CompletionCertificateMetadata = {
   totalHours: 15,
   completionRequirements: [{ ja: "全 8 回のうち 6 回以上出席" }, { ja: "最終課題の提出" }],
 };
+
+/*
+ * 上限いっぱいの大きさの値（docs/storage-rule.md の 4 章「配列の件数と文字列の長さの上限」）。
+ * 長さはコードポイントで数える。U+10000 以上の文字（UTF-16 で 2 単位）も混ぜる。
+ */
+
+/** 長さが n（コードポイント）のテキストの値。先頭に id を書くので、id ごとに違う値になる。絵文字（UTF-16 で 2 単位）を混ぜる */
+export function textOfLength(id: string, n: number): string {
+  const head = `${id} `;
+  const need = n - [...head].length;
+  const filler = "😀あa";
+  return head + filler.repeat(Math.floor(need / 3)) + [...filler].slice(0, need % 3).join("");
+}
+
+/** 長さが n（コードポイント）の、改行を含む複数行のテキスト */
+export const multilineTextOfLength = (id: string, n: number): string => {
+  const text = textOfLength(id, n);
+  const mid = text.indexOf(" ");
+  return `${text.slice(0, mid)}\n${text.slice(mid + 1)}`;
+};
+
+/** 長さが n の http の URL。id ごとに違う値になる */
+export const urlOfLength = (id: string, n: number): string => {
+  const head = `https://example.org/${id}/`;
+  return head + "a".repeat(n - head.length);
+};
+
+/** 長さが n の言語タグ。prefix（"ja-x-a" など）の後に、8 文字以下のサブタグを続ける */
+export function languageTagOfLength(prefix: string, n: number): string {
+  let tag = prefix;
+  while (n - tag.length > 9) tag += "-abcdefgh";
+  const rest = n - tag.length;
+  // 残りが 1 文字のときは、1 文字のサブタグ（"-" と 0 文字）を作れないので、2 つに分ける
+  return rest === 1 ? `${tag.slice(0, -9)}-abcd-abcd` : rest > 0 ? `${tag}-${"a".repeat(rest - 1)}` : tag;
+}
+
+/** 上限いっぱいの言語タグ（LANGUAGES_MAX 個）。言語の部分はどれも違う */
+export const LARGEST_LANGUAGE_TAGS = ["ja", "en", "zh", "ko", "fr", "de", "es", "pt", "it", "ru", "ar", "hi"]
+  .slice(0, LANGUAGES_MAX)
+  .map((language) => languageTagOfLength(`${language}-x`, LANGUAGE_TAG_MAX_LENGTH));
+
+/** 上限いっぱいのテキスト（LANGUAGES_MAX 言語、各値が TEXT_MAX_LENGTH 文字、キーが LANGUAGE_TAG_MAX_LENGTH 文字） */
+const largestText = (id: string): Record<string, string> =>
+  Object.fromEntries(LARGEST_LANGUAGE_TAGS.map((tag, i) => [tag, textOfLength(`${id}-${i}`, TEXT_MAX_LENGTH)]));
+
+const largestValue = (id: string): string => textOfLength(id, TEXT_MAX_LENGTH);
+const largestUrl = (id: string): string => urlOfLength(id, URL_MAX_LENGTH);
+
+/** 上限いっぱいの alignment（OB 3.0 の Alignment の 7 項目すべて） */
+const largestAlignment = (id: string) => ({
+  type: ["Alignment" as const],
+  targetName: largestValue(`${id}-name`),
+  targetUrl: largestUrl(`${id}`),
+  targetCode: largestValue(`${id}-code`),
+  targetDescription: largestValue(`${id}-description`),
+  targetFramework: largestValue(`${id}-framework`),
+  targetType: "CFItem" as const,
+});
+
+const items = <T>(n: number, item: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => item(i));
+
+/**
+ * 上限いっぱいの構造化データ。すべての記述子と項目を書き、配列は ARRAY_MAX_ITEMS 件
+ * （languages は LANGUAGES_MAX 件）、テキストは LANGUAGES_MAX 言語、文字列は上限の長さにする。
+ * 配列の中の配列（学修成果の alignment の type）も書く。
+ */
+export function largestDescriptors(): MicroCredentialDescriptors {
+  const n = ARRAY_MAX_ITEMS;
+  return {
+    type: ["MicroCredentialDescriptors"],
+    learningOutcomes: items(n, (i) => ({
+      description: largestText(`learningOutcome${i}`),
+      alignment: largestAlignment(`learningOutcome${i}`),
+    })),
+    languages: LARGEST_LANGUAGE_TAGS,
+    participation: { mode: "hybrid", timing: "mixed", description: largestText("participation") },
+    learnerEffort: { totalHours: 100000, contactHours: 100000, description: largestText("learnerEffort") },
+    assessments: items(n, (i) => ({
+      method: ASSESSMENT_METHODS[i % ASSESSMENT_METHODS.length] ?? "other",
+      description: largestText(`assessment${i}`),
+    })),
+    qualityAssurance: {
+      internal: { name: largestText("internal"), url: largestUrl("internal") },
+      external: items(n, (i) => ({ name: largestText(`external${i}`), url: largestUrl(`external${i}`) })),
+    },
+    levels: items(n, (i) => ({
+      framework: largestValue(`framework${i}`),
+      value: largestValue(`level${i}`),
+      url: largestUrl(`level${i}`),
+    })),
+    certification: largestText("certification"),
+    recognitions: items(n, (i) => ({
+      kind: "credit" as const,
+      scheme: largestValue(`scheme${i}`),
+      amount: 100000,
+      description: largestText(`recognition${i}`),
+    })),
+    prerequisites: items(n, (i) => ({ description: largestText(`prerequisite${i}`), url: largestUrl(`prerequisite${i}`) })),
+    stackableInto: items(n, (i) => ({ name: largestText(`stackableInto${i}`), url: largestUrl(`stackableInto${i}`) })),
+  };
+}
+
+/**
+ * 上限いっぱいのバッジ。構造化データは largestDescriptors()。OB 3.0・VC から引き継いだ配列
+ * （@context、type、credentialSchema、credentialSubject.identifier、achievement.alignment）も ARRAY_MAX_ITEMS 件にし、
+ * 発行機関の名前、名称、内容は TEXT_MAX_LENGTH 文字にする。criteria.narrative は構造化データから作る。
+ */
+export function largestBadge(): Record<string, any> {
+  const n = ARRAY_MAX_ITEMS;
+  const badge: Record<string, any> = structuredClone(exampleBadge);
+  const descriptors = largestDescriptors();
+  const achievement = badge.credentialSubject.achievement;
+  badge["@context"] = [
+    ...badge["@context"],
+    ...items(n - badge["@context"].length, (i) => `https://example.org/contexts/${i}`),
+  ];
+  badge.type = [...badge.type, ...items(n - badge.type.length, (i) => `ExampleType${i}`)];
+  badge.issuer.name = multilineTextOfLength("issuer", TEXT_MAX_LENGTH);
+  badge.credentialSchema = [
+    ...badge.credentialSchema,
+    ...items(n - badge.credentialSchema.length, (i) => ({
+      id: `https://example.org/schemas/${i}`,
+      type: "1EdTechJsonSchemaValidator2019",
+    })),
+  ];
+  badge.credentialSubject.identifier = items(n, (i) => ({
+    type: "IdentityObject",
+    identityHash: `hash${i}`,
+    identityType: "emailAddress",
+    hashed: true,
+  }));
+  achievement.name = multilineTextOfLength("name", TEXT_MAX_LENGTH);
+  achievement.description = multilineTextOfLength("description", TEXT_MAX_LENGTH);
+  achievement.alignment = [
+    ...achievement.alignment,
+    ...items(n - achievement.alignment.length, (i) => largestAlignment(`achievement${i}`)),
+  ];
+  achievement.microCredentialDescriptors = descriptors;
+  achievement.criteria.narrative = toCriteriaNarrative(descriptors);
+  return badge;
+}

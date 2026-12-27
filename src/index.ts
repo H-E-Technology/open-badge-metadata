@@ -8,11 +8,14 @@ export {
   type ValidationResult,
 } from "./profile.ts";
 export {
+  ARRAY_MAX_ITEMS,
   AssessmentMethod,
   CountryCode,
   HTTP_URL_PATTERN,
   HttpUrl,
   IsoDate,
+  LANGUAGES_MAX,
+  LANGUAGE_TAG_MAX_LENGTH,
   LanguageTag,
   LocalizedText,
   ORGANIZATION_ID_PATTERN,
@@ -21,8 +24,10 @@ export {
   ParticipationMode,
   QUANTITY_MAX,
   QUANTITY_STEP,
+  TEXT_MAX_LENGTH,
   TEXT_VALUE_PATTERN,
   TextValue,
+  URL_MAX_LENGTH,
 } from "./common.ts";
 export {
   ALIGNMENT_TARGET_TYPES,
