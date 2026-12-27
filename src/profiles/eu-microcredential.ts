@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
+  ARRAY_MAX_ITEMS,
   AssessmentMethod,
   CountryCode,
   IsoDate,
   LocalizedText,
+  maxItemsError,
   Organization,
   ParticipationMode,
   Quantity,
@@ -36,11 +38,11 @@ export const EuMicrocredentialMetadata = z.strictObject({
   /** 3. 発行者の国・地域 */
   issuerCountry: CountryCode,
   /** 4. 授与機関 */
-  awardingBody: z.array(Organization).min(1),
+  awardingBody: z.array(Organization).min(1).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
   /** 5. 発行日 */
   issuedOn: IsoDate,
   /** 6. 学習成果 */
-  learningOutcomes: z.array(LocalizedText).min(1),
+  learningOutcomes: z.array(LocalizedText).min(1).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
   /** 7. 想定学習量（時間）。ECTS 単位があれば併記 */
   notionalWorkload: z.strictObject({
     hours: Quantity.positive(),
@@ -55,7 +57,7 @@ export const EuMicrocredentialMetadata = z.strictObject({
     .nullable(),
   /** 9. 評価の種類 */
   assessment: z.strictObject({
-    types: z.array(AssessmentMethod).min(1),
+    types: z.array(AssessmentMethod).min(1).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
     description: LocalizedText.optional(),
   }),
   /** 10. 学習活動への参加形態 */

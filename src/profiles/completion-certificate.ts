@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { IsoDate, LocalizedText, Organization, Quantity, TextValue } from "../common.ts";
+import {
+  ARRAY_MAX_ITEMS,
+  IsoDate,
+  LocalizedText,
+  maxItemsError,
+  Organization,
+  Quantity,
+  TextValue,
+} from "../common.ts";
 import { defineProfile, type ProfileMetadata } from "../profile.ts";
 
 /**
@@ -39,7 +47,7 @@ export const CompletionCertificateMetadata = z.strictObject({
   /** 総学習時間 */
   totalHours: Quantity.positive(),
   /** 修了要件（出席率、課題提出など） */
-  completionRequirements: z.array(LocalizedText).min(1),
+  completionRequirements: z.array(LocalizedText).min(1).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
   /** 成績・評価（任意） */
   grade: TextValue.optional(),
 })

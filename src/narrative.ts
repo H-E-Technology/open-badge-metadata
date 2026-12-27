@@ -144,17 +144,18 @@ const characterReference = (c: string): string => `&#${c.codePointAt(0) ?? 0};`;
  *
  * 値に改行が無いこと（TextValue）を前提にしている。
  * 先頭と末尾の空白は正規表現（`\s+$` など）で探さない。空白が長く続く値で、判定が長さの 2 乗になるため。
+ * 空白（EDGE_SPACE）はどれも U+FFFF 以下の文字なので、UTF-16 の単位ごとに見ても、サロゲートは空白に合わず、
+ * 文字（コードポイント）ごとに見たときと同じ位置で止まる。値を文字の配列にせずに済むので、長い値でも速い。
  */
 export function escapeMarkdown(text: string): string {
-  const chars = [...text];
   let start = 0;
-  while (start < chars.length && isEdgeSpace(chars[start])) start++;
-  let end = chars.length;
-  while (end > start && isEdgeSpace(chars[end - 1])) end--;
+  while (start < text.length && isEdgeSpace(text[start])) start++;
+  let end = text.length;
+  while (end > start && isEdgeSpace(text[end - 1])) end--;
   return (
-    chars.slice(0, start).map(characterReference).join("") +
-    chars.slice(start, end).join("").replace(MARKDOWN_PUNCTUATION, "\\$&") +
-    chars.slice(end).map(characterReference).join("")
+    [...text.slice(0, start)].map(characterReference).join("") +
+    text.slice(start, end).replace(MARKDOWN_PUNCTUATION, "\\$&") +
+    [...text.slice(end)].map(characterReference).join("")
   );
 }
 

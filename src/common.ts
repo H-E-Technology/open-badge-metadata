@@ -3,13 +3,78 @@ import { ISO_DATE_PATTERN, PATTERN_END, SPACE_CHARS } from "./pattern.ts";
 
 /** 複数のプロファイルで使う部品 */
 
+/*
+ * 配列の件数と文字列の長さの上限（docs/storage-rule.md の 4 章）。
+ * 上限が無いと、JSON Schema の uniqueItems の検証時間が要素の数の 2 乗で増え、とても長い値では
+ * 正規表現が例外（RangeError）を投げる。zod のスキーマと配信する JSON Schema の両方が、ここの値から作られる。
+ * 文字列の長さはコードポイントで数える（JSON Schema の maxLength と同じ。withinMaxLength()）。
+ */
+
+/** 配列の件数の上限。言語を並べる配列（languages）は LANGUAGES_MAX */
+export const ARRAY_MAX_ITEMS = 100;
+
+/** テキストの値と、複数行のテキスト（発行機関の名前、名称、内容）の長さの上限 */
+export const TEXT_MAX_LENGTH = 10000;
+
+/** URL と組織の識別子の長さの上限 */
+export const URL_MAX_LENGTH = 2048;
+
+/** 言語タグ（テキストのキーと languages の値）の長さの上限 */
+export const LANGUAGE_TAG_MAX_LENGTH = 2048;
+
+/** テキストの言語の数と、授業言語（languages）の件数の上限 */
+export const LANGUAGES_MAX = 10;
+
+/**
+ * 文字列の長さ（コードポイントの数）が max 以下か。JSON Schema の maxLength と同じ数え方で、
+ * U+10000 以上の文字（UTF-16 で 2 単位。対になったサロゲート）は 1 文字、対になっていないサロゲートも 1 文字に数える。
+ * コードポイントの数は、UTF-16 の単位の数から、対になったサロゲートの数を引いたもの。
+ * 単位の数の半分以上、単位の数以下なので、単位の数が max 以下なら数えずに通し、max の 2 倍を超えるなら数えずに断る。
+ * そのほかは、対になったサロゲートを、単位の数が max を超えた分だけ見つけた所で通す。
+ */
+export function withinMaxLength(value: string, max: number): boolean {
+  if (value.length <= max) return true;
+  if (value.length > max * 2) return false;
+  let pairsNeeded = value.length - max;
+  for (let i = 0; i < value.length - 1; i++) {
+    const high = value.charCodeAt(i);
+    if (high < 0xd800 || high > 0xdbff) continue;
+    const low = value.charCodeAt(i + 1);
+    if (low < 0xdc00 || low > 0xdfff) continue;
+    pairsNeeded--;
+    if (pairsNeeded === 0) return true;
+    i++;
+  }
+  return false;
+}
+
+/** 数を 3 桁ごとに区切って書く（エラーの文用。例: 10000 → "10,000"） */
+const withCommas = (n: number): string => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/**
+ * 長さが max 以下の文字列。長さはコードポイントで数える（withinMaxLength()）。
+ * subject はエラーの文の主語（"テキストの値は" など）。
+ * 長すぎる値は、後ろの決まり（正規表現など）に掛けずに断る（abort）。
+ * とても長い値を正規表現に掛けると、例外（RangeError: Maximum call stack size exceeded）になるため。
+ * エラーの文に値は入れない。
+ * refine は JSON Schema に出ないので、後ろに .regex() などを続けた最後に、.meta({ maxLength: max }) で同じ上限を出す。
+ */
+export const stringWithMaxLength = (max: number, subject: string) =>
+  z.string().refine((v) => withinMaxLength(v, max), {
+    message: `${subject} ${withCommas(max)} 文字以下にしてください（文字はコードポイントで数えます）`,
+    abort: true,
+  });
+
+/** 配列の件数が上限（max）を超えたときのエラーの文。z.array().max(max, maxItemsError(max)) と使う */
+export const maxItemsError = (max: number) => ({ error: `${withCommas(max)} 件以下にしてください` });
+
 /** BCP 47 の言語タグ（"ja", "en", "zh-Hant" など） */
-export const LanguageTag = z
-  .string()
+export const LanguageTag = stringWithMaxLength(LANGUAGE_TAG_MAX_LENGTH, "言語タグは")
   .regex(
     new RegExp(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*${PATTERN_END}`),
     "BCP 47 の言語タグで書いてください",
   )
+  .meta({ maxLength: LANGUAGE_TAG_MAX_LENGTH })
   .describe("BCP 47 の言語タグ");
 
 /** 大文字小文字を無視して同じになる値が 2 つ以上あるか。言語タグは大文字小文字を区別しない（BCP 47） */
@@ -17,25 +82,36 @@ export const hasCaseInsensitiveDuplicate = (values: readonly string[]): boolean 
   new Set(values.map((v) => v.toLowerCase())).size !== values.length;
 
 /**
- * 要素を比べるための形。オブジェクトのキーを小文字にして並べ替え、値はそのまま残す。
+ * 要素を比べるための形。オブジェクトのキーを小文字にして並べ替え、値は text() で書き換える（既定はそのまま残す）。
  * テキストのキー（言語タグ）は JSON-LD で処理すると小文字になる（`{ "JA": "…" }` と `{ "ja": "…" }` は同じ値になる）ので、
  * 大文字小文字を無視して比べる。ほかのキーは決まった名前だけ（strictObject）で、大文字小文字だけが違うキーは無い。
  */
-function comparableItem(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(comparableItem);
+function comparableItem(value: unknown, text: (s: string) => string = (s) => s): unknown {
+  if (Array.isArray(value)) return value.map((item) => comparableItem(item, text));
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
       Object.entries(value)
-        .map(([key, item]) => [key.toLowerCase(), comparableItem(item)] as const)
+        .map(([key, item]) => [key.toLowerCase(), comparableItem(item, text)] as const)
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
     );
   }
-  return value;
+  return typeof value === "string" ? text(value) : value;
 }
 
-/** 同じ内容の要素が 2 つ以上あるか。キーの順と、テキストの言語タグの大文字小文字は無視する（comparableItem()） */
+/** 長い文字列を、長さと前後の 32 単位にしたもの。同じ文字列は同じ形になる（違う文字列が同じ形になることもある） */
+const shortened = (s: string): string => (s.length <= 80 ? s : `${s.length}:${s.slice(0, 32)}:${s.slice(-32)}`);
+
+const hasDuplicateString = (values: readonly string[]): boolean => new Set(values).size !== values.length;
+
+/**
+ * 同じ内容の要素が 2 つ以上あるか。キーの順と、テキストの言語タグの大文字小文字は無視する（comparableItem()）。
+ * まず、値の長い文字列を短くした形（shortened()）で比べる。同じ内容の要素は短くした形も同じになるので、
+ * 短くした形に重なりが無ければ、同じ内容の要素は無い。重なりがあるときだけ、値をそのまま比べる。
+ * 長い値の要素が多い配列でも、値の全体を文字列にせずに済む。
+ */
 export const hasDuplicateItem = (items: readonly unknown[]): boolean =>
-  new Set(items.map((item) => JSON.stringify(comparableItem(item)))).size !== items.length;
+  hasDuplicateString(items.map((item) => JSON.stringify(comparableItem(item, shortened)))) &&
+  hasDuplicateString(items.map((item) => JSON.stringify(comparableItem(item))));
 
 /**
  * 配列に、同じ内容の要素を重ねて書けないようにする（docs/storage-rule.md の 4 章）。
@@ -142,12 +218,12 @@ export const MULTILINE_TEXT_PATTERN = new RegExp(
  * 1 行のテキストの値。
  * z.string().trim() は値を書き換えるので使わず、値は書き換えずに判定する。
  */
-export const TextValue = z
-  .string()
+export const TextValue = stringWithMaxLength(TEXT_MAX_LENGTH, "テキストの値は")
   .regex(
     TEXT_VALUE_PATTERN,
     "改行と制御文字、文字の向きを変える制御、対になっていないサロゲートを含めず、空白や見えない文字だけにしないでください",
   )
+  .meta({ maxLength: TEXT_MAX_LENGTH })
   .describe(
     "改行と制御文字、値の後ろまで効く文字の向きの制御、対になっていないサロゲートを含まず、空白でも見えない文字でもない文字を 1 つ以上含む文字列",
   );
@@ -174,34 +250,59 @@ const LocalizedTextRecord = z
     message: "大文字小文字だけが違う言語タグを並べないでください",
   })
   .refine((v) => Object.keys(v).length > 0, { message: "最低 1 言語は必要です" })
-  // refine は JSON Schema に出ないので、同じ決まりを JSON Schema の書き方で足す
-  .meta({ minProperties: 1 })
+  // refine は JSON Schema に出ないので、同じ決まりを JSON Schema の書き方で足す。
+  // 言語の数の上限は、z.record() の前に CheckTextKeys で確かめる
+  .meta({ minProperties: 1, maxProperties: LANGUAGES_MAX })
   .describe(
     "言語タグをキーにしたテキスト。大文字小文字を無視して同じになるキー（ja と JA など）を並べない（JSON Schema では確かめない）",
   );
 
 /**
- * `__proto__` のキーを断る（テキストのキーは言語タグにする。docs/storage-rule.md の 4 章）。
- * zod の z.record() は、結果のオブジェクトの prototype を書き換えないよう、`__proto__` のキーを確かめずに飛ばして
- * 結果から取り除く。JSON.parse() は `__proto__` を普通のキーとして残すので、そのままでは、言語タグでない
- * `__proto__` のキーを黙って消して通してしまう（JSON Schema は propertyNames の pattern で落とす）。
- * そのため、z.record() の前に、入力のオブジェクトをそのまま見て断る。断ったときは、そのテキストのほかの誤りは出さない。
+ * テキストのキーを、z.record() の前に、入力のオブジェクトをそのまま見て確かめる（docs/storage-rule.md の 4 章）。
+ * 断ったときは、そのテキストのほかの誤りは出さない。
+ *
+ * - `__proto__` のキーを断る（テキストのキーは言語タグにする）。zod の z.record() は、結果のオブジェクトの
+ *   prototype を書き換えないよう、`__proto__` のキーを確かめずに飛ばして結果から取り除く。JSON.parse() は
+ *   `__proto__` を普通のキーとして残すので、そのままでは、言語タグでない `__proto__` のキーを黙って消して
+ *   通してしまう（JSON Schema は propertyNames の pattern で落とす）。
+ * - 言語の数（キーの数）が LANGUAGES_MAX を超えるテキストを断る（JSON Schema は maxProperties で落とす）。
+ *   言語ごとの値を確かめる前に断る。
+ * - 長さが LANGUAGE_TAG_MAX_LENGTH を超えるキーを断る（JSON Schema は propertyNames の maxLength で落とす）。
+ *   z.record() はキーをエラーの位置（path）に入れるので、長すぎるキーは、エラーの位置をテキストにして先に断る。
  *
  * 値は書き換えずに次へ渡す。z.transform() にするのは、入力の型（z.input）を LocalizedTextRecord と同じに保ち、
  * z.toJSONSchema() が入力と出力のどちらの形でも LocalizedTextRecord の JSON Schema を出すようにするため。
  */
-const WithoutProtoKey = z.transform((value: z.input<typeof LocalizedTextRecord>, ctx) => {
-  if (typeof value === "object" && value !== null && Object.hasOwn(value, "__proto__")) {
+const CheckTextKeys = z.transform((value: z.input<typeof LocalizedTextRecord>, ctx) => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  if (Object.hasOwn(value, "__proto__")) {
     ctx.issues.push({ code: "custom", input: value, path: ["__proto__"], message: LANGUAGE_TAG_KEY_MESSAGE });
+  }
+  const keys = Object.keys(value);
+  if (keys.length > LANGUAGES_MAX) {
+    ctx.issues.push({
+      code: "custom",
+      input: value,
+      path: [],
+      message: `テキストの言語は ${LANGUAGES_MAX} までにしてください`,
+    });
+  }
+  if (keys.some((key) => !withinMaxLength(key, LANGUAGE_TAG_MAX_LENGTH))) {
+    ctx.issues.push({
+      code: "custom",
+      input: value,
+      path: [],
+      message: `テキストのキー（言語タグ）は ${withCommas(LANGUAGE_TAG_MAX_LENGTH)} 文字以下にしてください（文字はコードポイントで数えます）`,
+    });
   }
   return value;
 });
 
 /**
- * 多言語テキスト（LocalizedTextRecord）。`__proto__` のキーを先に断る（WithoutProtoKey）。
+ * 多言語テキスト（LocalizedTextRecord）。`__proto__` のキー、言語の数、キーの長さを先に確かめる（CheckTextKeys）。
  * JSON Schema には LocalizedTextRecord の形がそのまま出る（`__proto__` は propertyNames の pattern で落ちる）。
  */
-export const LocalizedText = WithoutProtoKey.pipe(LocalizedTextRecord);
+export const LocalizedText = CheckTextKeys.pipe(LocalizedTextRecord);
 export type LocalizedText = z.infer<typeof LocalizedText>;
 
 /** 数値（時間数、単位やポイントの数）の刻み。小数は .25、.5、.75 だけ */
@@ -285,14 +386,13 @@ export const HTTP_URL_PATTERN = new RegExp(
  * z.url() は前後の空白などを取り除いた値を返すので使わず、値は書き換えずに判定する。
  * URL.canParse()（WHATWG URL）で読めない値（ポートが 65535 を超えるなど）も落とす。これは JSON Schema では確かめない。
  */
-export const HttpUrl = z
-  .string()
+export const HttpUrl = stringWithMaxLength(URL_MAX_LENGTH, "URL は")
   .regex(
     HTTP_URL_PATTERN,
     "http か https の URL を RFC 3986 の形で書いてください（ASCII でない文字、空白、< > \\ { } | ^ ` などは %XX で書きます）",
   )
   .refine((v) => URL.canParse(v), { message: "URL として読めません" })
-  .meta({ format: "uri" })
+  .meta({ format: "uri", maxLength: URL_MAX_LENGTH })
   .describe(
     "http か https の URL。WHATWG URL（URL.canParse()）で読める値に限る（JSON Schema では確かめない）",
   );
@@ -314,14 +414,13 @@ export const ORGANIZATION_ID_PATTERN = new RegExp(
  * z.url() は前後の空白などを取り除いた値を返すので使わず、値は書き換えずに判定する。
  * URL.canParse()（WHATWG URL）で読めない値も落とす。これは JSON Schema では確かめない。
  */
-export const OrganizationId = z
-  .string()
+export const OrganizationId = stringWithMaxLength(URL_MAX_LENGTH, "組織の識別子は")
   .regex(
     ORGANIZATION_ID_PATTERN,
     "http か https の URL、did: の DID、urn: の URN を RFC 3986 の形で書いてください（ASCII でない文字、空白、< > \\ { } | ^ ` などは %XX で書きます）",
   )
   .refine((v) => URL.canParse(v), { message: "URI として読めません" })
-  .meta({ format: "uri" })
+  .meta({ format: "uri", maxLength: URL_MAX_LENGTH })
   .describe(
     "組織の識別子（http か https の URL、did: の DID、urn: の URN）。WHATWG URL（URL.canParse()）で読める値に限る（JSON Schema では確かめない）",
   );

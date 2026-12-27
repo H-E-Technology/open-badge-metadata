@@ -1,10 +1,13 @@
 import { z } from "zod";
 import {
+  ARRAY_MAX_ITEMS,
   AssessmentMethod,
   hasCaseInsensitiveDuplicate,
   HttpUrl,
   LanguageTag,
+  LANGUAGES_MAX,
   LocalizedText,
+  maxItemsError,
   ParticipationMode,
   Quantity,
   TextValue,
@@ -40,7 +43,8 @@ function typeOf<const T extends string>(value: T) {
   return withoutDuplicateItems(
     z
       .array(z.literal(value, { error: `type には ${value} だけを書いてください` }))
-      .min(1, { error: `type に ${value} を書いてください` }),
+      .min(1, { error: `type に ${value} を書いてください` })
+      .max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
   );
 }
 
@@ -130,6 +134,7 @@ const NONE_RECOGNITION = {
 /**
  * 項目名の打ち間違いを見逃さないよう、決まりに無い項目は通さない（strictObject）。
  * 選択の配列は、値が無ければ項目ごと省く。空の配列は通さない。
+ * どの配列も ARRAY_MAX_ITEMS 件まで（languages は LANGUAGES_MAX 件まで）。
  * どの配列も、同じ内容の要素を重ねて書けない（withoutDuplicateItems()。languages は大文字小文字も無視する）。
  * 配列の順は、JSON-LD では意味を持たない（コンテキストで順序の無い集合にしている。src/context.ts）。
  * 表示の順は、署名される criteria.narrative の文章が固定する。
@@ -147,13 +152,16 @@ export const MicroCredentialDescriptors = z.strictObject({
           alignment: Alignment.optional(),
         }),
       )
-      .min(1),
+      .min(1)
+      .max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
   ),
 
   /** 授業言語（選択）。同じ言語（大文字小文字を無視して比べる）を重ねない */
   languages: z
     .array(LanguageTag)
     .min(1)
+    // 言語を並べる配列なので、テキストの言語の数と同じ上限にする
+    .max(LANGUAGES_MAX, maxItemsError(LANGUAGES_MAX))
     .refine((tags) => !hasCaseInsensitiveDuplicate(tags), {
       message: "同じ言語を重ねて書かないでください（大文字小文字は区別しません）",
     })
@@ -194,13 +202,16 @@ export const MicroCredentialDescriptors = z.strictObject({
           description: LocalizedText.optional(),
         }),
       )
-      .min(1),
+      .min(1)
+      .max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
   ),
 
   /** 質保証（必須）。内部質保証は必ず書く。第三者による評価・認証があれば external に書く */
   qualityAssurance: z.strictObject({
     internal: NamedReference,
-    external: withoutDuplicateItems(z.array(NamedReference).min(1)).optional(),
+    external: withoutDuplicateItems(
+      z.array(NamedReference).min(1).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
+    ).optional(),
   }),
 
   /** レベル（選択） */
@@ -215,7 +226,8 @@ export const MicroCredentialDescriptors = z.strictObject({
           url: HttpUrl.optional(),
         }),
       )
-      .min(1),
+      .min(1)
+      .max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
   ).optional(),
 
   /** 証明書（選択） */
@@ -242,6 +254,7 @@ export const MicroCredentialDescriptors = z.strictObject({
           .meta({ dependentRequired: { amount: ["scheme"] } }),
       )
       .min(1)
+      .max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS))
       .refine((items) => !items.some((r) => r.kind === "none") || items.length === 1, {
         message: 'kind が "none" のときは、ほかの認定と並べず 1 件だけにしてください',
       })
@@ -277,11 +290,14 @@ export const MicroCredentialDescriptors = z.strictObject({
           url: HttpUrl.optional(),
         }),
       )
-      .min(1),
+      .min(1)
+      .max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
   ).optional(),
 
   /** 積み上げ可能性（選択）。積み上げ先を書く */
-  stackableInto: withoutDuplicateItems(z.array(NamedReference).min(1)).optional(),
+  stackableInto: withoutDuplicateItems(
+    z.array(NamedReference).min(1).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
+  ).optional(),
 });
 
 export const microCredentialProfile = defineProfile({

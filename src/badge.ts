@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { toCriteriaNarrative } from "./narrative.ts";
-import { MULTILINE_TEXT_PATTERN } from "./common.ts";
+import {
+  ARRAY_MAX_ITEMS,
+  MULTILINE_TEXT_PATTERN,
+  TEXT_MAX_LENGTH,
+  maxItemsError,
+  stringWithMaxLength,
+} from "./common.ts";
 import { ISO_DATE_TIME_OFFSET_PATTERN } from "./pattern.ts";
 import type { ValidationResult } from "./profile.ts";
 import { Alignment, MicroCredentialDescriptors } from "./profiles/microcredential.ts";
@@ -32,13 +38,14 @@ import {
  * 対になっていないサロゲートを通さない。改行とタブは使える（内容は複数行になりうる）。値は書き換えずに判定する。
  * どれも、このルールを知らないウォレットでもバッジの名前・発行元として目立つ場所に表示されるので、
  * 構造化データのテキストと同じく、見えない名前や、文字の並びを入れ替えて見せる値を通さない。
+ * 長さはテキストの値と同じく TEXT_MAX_LENGTH 文字まで（コードポイントで数える）。長すぎる値は正規表現に掛けずに断る。
  */
-const MultilineText = z
-  .string()
+const MultilineText = stringWithMaxLength(TEXT_MAX_LENGTH, "テキストは")
   .regex(
     MULTILINE_TEXT_PATTERN,
     "改行とタブでない制御文字、文字の向きを変える制御、対になっていないサロゲートを含めず、空白や改行、見えない文字だけにしないでください",
   )
+  .meta({ maxLength: TEXT_MAX_LENGTH })
   .describe(
     "改行とタブでない制御文字、値の後ろまで効く文字の向きの制御、対になっていないサロゲートを含まず、空白でも改行とタブでも見えない文字でもない文字を 1 つ以上含む文字列",
   );
@@ -62,10 +69,13 @@ const CredentialSchemaEntry = z.looseObject({
   type: z.string().min(1),
 });
 
+/** バッジの中の構造化データの位置 */
+const DESCRIPTORS_PATH = ["credentialSubject", "achievement", "microCredentialDescriptors"] as const;
+
 export const MicroCredentialBadge = z
   .looseObject({
-    "@context": z.array(z.unknown()).min(1),
-    type: z.array(z.string()),
+    "@context": z.array(z.unknown()).min(1).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
+    type: z.array(z.string()).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
     /** 発行機関。ガイドライン 3.0 は、名前を実際の発行では必須としている */
     issuer: z.looseObject({
       id: z.string().min(1),
@@ -73,20 +83,26 @@ export const MicroCredentialBadge = z
     }),
     /** 発行日 */
     validFrom: DateTimeZ,
-    credentialSchema: z.union([CredentialSchemaEntry, z.array(CredentialSchemaEntry)], {
-      error: `credentialSchema は、id と type を持つオブジェクトか、その配列で書いてください（このルールの JSON Schema ${CREDENTIAL_SCHEMA_URL} の type は ${SCHEMA_VALIDATOR_TYPE}）`,
-    }),
+    credentialSchema: z.union(
+      [CredentialSchemaEntry, z.array(CredentialSchemaEntry).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS))],
+      {
+        error: (issue) =>
+          Array.isArray(issue.input) && issue.input.length > ARRAY_MAX_ITEMS
+            ? `credentialSchema の配列は ${ARRAY_MAX_ITEMS} 件以下にしてください`
+            : `credentialSchema は、id と type を持つオブジェクトか、その配列で書いてください（このルールの JSON Schema ${CREDENTIAL_SCHEMA_URL} の type は ${SCHEMA_VALIDATOR_TYPE}）`,
+      },
+    ),
     credentialSubject: z
       .looseObject({
         id: z.string().min(1).optional(),
-        identifier: z.array(z.unknown()).min(1).optional(),
+        identifier: z.array(z.unknown()).min(1).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)).optional(),
         achievement: z.looseObject({
           /** マイクロクレデンシャル名称 */
           name: MultilineText,
           /** 内容 */
           description: MultilineText,
           achievementType: z.literal(ACHIEVEMENT_TYPE),
-          alignment: z.array(Alignment).min(1),
+          alignment: z.array(Alignment).min(1).max(ARRAY_MAX_ITEMS, maxItemsError(ARRAY_MAX_ITEMS)),
           criteria: z.looseObject({
             narrative: z.string().min(1),
           }),
@@ -162,11 +178,14 @@ export const MicroCredentialBadge = z
       });
     }
 
-    // 構造化データの形が合っていないときは、そちらの指摘だけを出す。文章との照合はしない
-    const descriptors = MicroCredentialDescriptors.safeParse(achievement.microCredentialDescriptors);
+    // 構造化データの形が合っていないときは、そちらの指摘だけを出す。文章との照合はしない。
+    // 構造化データを確かめた結果の指摘は、ここまでの指摘（ctx.issues）に入っているので、構造化データを 2 度確かめない
+    const descriptorsHaveIssues = ctx.issues.some((issue) =>
+      DESCRIPTORS_PATH.every((key, i) => issue.path?.[i] === key),
+    );
     if (
-      descriptors.success &&
-      achievement.criteria.narrative !== toCriteriaNarrative(descriptors.data)
+      !descriptorsHaveIssues &&
+      achievement.criteria.narrative !== toCriteriaNarrative(achievement.microCredentialDescriptors)
     ) {
       ctx.addIssue({
         code: "custom",
@@ -235,9 +254,10 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
         // 1 番目は VC 2.0、2 番目は OB 3.0 のコンテキスト（Draft 2019-09 の、配列で書く items）。
         // 拡張用とこのルールのコンテキストは、どちらも 1 番目と 2 番目の値にはなり得ないので、
         // contains で 3 番目以降のどこかにあることを確かめられる。2 つの順は問わない。
-        // 3 番目以降も書けるので、tuple を閉じない（additionalItems: false も maxItems も付けない）。
+        // 3 番目以降も書けるので、tuple を閉じない（additionalItems: false を付けず、maxItems は配列の件数の上限にする）。
         // strict モードの Ajv は、閉じていない tuple に strictTuples の警告を出す（5 章）
         minItems: 2,
+        maxItems: ARRAY_MAX_ITEMS,
         items: [
           { const: VC_CONTEXT_URL },
           { enum: [...OB_CONTEXT_URLS] },
@@ -246,6 +266,7 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
       },
       type: {
         type: "array",
+        maxItems: ARRAY_MAX_ITEMS,
         items: { type: "string" },
         allOf: [
           containsValue("VerifiableCredential"),
@@ -263,7 +284,12 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
       credentialSchema: {
         anyOf: [
           { allOf: [credentialSchemaEntry, ruleCredentialSchema] },
-          { type: "array", items: credentialSchemaEntry, contains: ruleCredentialSchema },
+          {
+            type: "array",
+            maxItems: ARRAY_MAX_ITEMS,
+            items: credentialSchemaEntry,
+            contains: ruleCredentialSchema,
+          },
         ],
       },
       credentialSubject: {
@@ -273,7 +299,7 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
         anyOf: [{ required: ["id"] }, { required: ["identifier"] }],
         properties: {
           id: NON_EMPTY_STRING,
-          identifier: { type: "array", minItems: 1 },
+          identifier: { type: "array", minItems: 1, maxItems: ARRAY_MAX_ITEMS },
           achievement: {
             type: "object",
             required: [
@@ -291,6 +317,7 @@ export function toCredentialJsonSchema(): Record<string, unknown> {
               alignment: {
                 type: "array",
                 minItems: 1,
+                maxItems: ARRAY_MAX_ITEMS,
                 items: embeddedJsonSchema(Alignment),
                 // フレームワーク 1.0 を入れる
                 contains: {

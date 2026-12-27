@@ -17,7 +17,7 @@
 | --- | --- | --- | --- |
 | 1 | 1EdTech の検証ツールのソース（[digital-credentials-public-validator](https://github.com/1EdTech/digital-credentials-public-validator)）の `OB30Inspector` を通るか | 通る。警告が 1 つ出る（下記） | `scripts/1edtech-validator/run.sh`（CI では動かさない） |
 | 2 | JSON-LD として展開でき、署名を確かめられるか | 通る。JavaScript（jsonld.js）と Java（検証ツール）の 2 つの実装で確かめた。どちらも既定の設定のままである | `tests/signed-badge.test.ts` と 1 |
-| 3 | 構造化データの配列の要素が多くても、署名して確かめられるか | 通る。jsonld.js では、照合用データのすべてと、それぞれの配列を 1・2・3・4・8・64 件にしたもの（評価の方法は語彙の 9 区分も）で確かめた。検証ツールでは、照合用データのすべてと、すべての配列を 8 件にしたものを通した | `tests/signed-arrays.test.ts` と 1 |
+| 3 | 構造化データの配列の要素が多くても、署名して確かめられるか | 通る。jsonld.js では、照合用データのすべてと、それぞれの配列を 1・2・3・4・8 件と上限の件数（100 件、`languages` は 10 件）にしたもの（評価の方法は語彙の 9 区分も）と、すべての配列を上限の件数にしたもので確かめた。検証ツールでは、照合用データのすべてと、すべての配列を 8 件にしたものを通した | `tests/signed-arrays.test.ts` と 1 |
 | 4 | `credentialSubject` が `identifier` だけのバッジを、`validateBadge()`、このルールの JSON Schema、OB 3.0 本体の JSON Schema が通すか | 通る | `tests/signed-badge.test.ts` |
 | 5 | `credentialStatus`（`BitstringStatusListEntry`）と有効期間を足しても通るか | 通る。`BitstringStatusListEntry` の項目は VC 2.0 のコンテキストで定義されているので、コンテキストを足す必要は無い | `tests/signed-badge.test.ts` と 1 |
 | 6 | `dist/` の型定義を TypeScript 6 で読めるか | 読める。6.0.3 と、ロックファイルの版（型定義を作る版）の両方で、モジュール解決 `NodeNext` と `Bundler` の 2 通りを、型定義の中まで確かめる設定（`skipLibCheck: false`）で確かめた | `tests/build/types.test.ts`（`pnpm test:build`。CI の zod の下限のジョブでも動く） |
