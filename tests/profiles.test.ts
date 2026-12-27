@@ -277,6 +277,47 @@ describe("microcredential（記述子の構造化データ）", () => {
   });
 });
 
+describe("テキスト（LocalizedText）のキーと形", () => {
+  /** 学修成果の 1 件目のテキストを差し替えて、落ちた項目の場所と文を返す */
+  const issuesOf = (description: unknown): [path: string, message: string][] => {
+    const descriptors = structuredClone(validDescriptors) as { learningOutcomes: { description: unknown }[] };
+    const [first] = descriptors.learningOutcomes;
+    if (first === undefined) throw new Error("記載例に学修成果がありません");
+    first.description = description;
+    const result = validate(descriptors);
+    return result.success ? [] : result.issues.map((issue) => [issue.path.join("."), issue.message]);
+  };
+  const KEY_MESSAGE = "テキストのキーは、BCP 47 の言語タグ（ja、en、zh-Hant など）で書いてください";
+
+  it("言語タグでないキーは、そのキーの場所で、言語タグで書くことを示して落とす", () => {
+    expect(issuesOf({ 日本語: "成果" })).toEqual([["learningOutcomes.0.description.日本語", KEY_MESSAGE]]);
+  });
+
+  it.each([
+    ["__proto__ と言語タグのキー", '{"__proto__":"偽の文","ja":"成果"}'],
+    ["__proto__ のキーだけ", '{"__proto__":"偽の文"}'],
+    ["__proto__ の値がオブジェクト", '{"ja":"成果","__proto__":{"en":"x"}}'],
+  ])("%s（JSON.parse() で読んだもの）は、黙って消さずに落とす", (_, json) => {
+    const description: unknown = JSON.parse(json);
+    expect(Object.keys(description as object)).toContain("__proto__");
+    expect(issuesOf(description)).toEqual([["learningOutcomes.0.description.__proto__", KEY_MESSAGE]]);
+  });
+
+  it("オブジェクトでない値は、言語タグをキーにしたオブジェクトで書くことを示して落とす", () => {
+    const issues = issuesOf("成果");
+    expect(issues).toHaveLength(1);
+    expect(issues[0]?.[0]).toBe("learningOutcomes.0.description");
+    expect(issues[0]?.[1]).toContain("言語タグをキーにしたオブジェクト");
+  });
+
+  it("__proto__ を持たないテキストは、そのまま通す（値を書き換えない）", () => {
+    const result = validate(validDescriptors);
+    expect(result.success && result.data.learningOutcomes[0]?.description).toEqual(
+      validDescriptors.learningOutcomes[0]?.description,
+    );
+  });
+});
+
 describe("eu-microcredential", () => {
   it("11 項目そろったメタデータを通す", () => {
     expect(validateMetadata(euMicrocredentialProfile, validEuMicrocredential).success).toBe(true);

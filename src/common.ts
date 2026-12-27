@@ -152,13 +152,23 @@ export const TextValue = z
     "改行と制御文字、値の後ろまで効く文字の向きの制御、対になっていないサロゲートを含まず、空白でも見えない文字でもない文字を 1 つ以上含む文字列",
   );
 
+/** テキストのキーの誤り（言語タグでないキー）の文 */
+const LANGUAGE_TAG_KEY_MESSAGE = "テキストのキーは、BCP 47 の言語タグ（ja、en、zh-Hant など）で書いてください";
+
 /**
- * 多言語テキスト。キーは BCP 47 の言語タグ（"ja", "en" など）。最低 1 言語。
+ * 多言語テキストの形。キーは BCP 47 の言語タグ（"ja", "en" など）。最低 1 言語。
  * 値は 1 行のテキスト（TextValue）。
  * キーは書かれたとおりに扱い、大文字小文字を無視して同じになるキー（"ja" と "JA"）は並べられない。
  */
-export const LocalizedText = z
-  .record(LanguageTag, TextValue)
+const LocalizedTextRecord = z
+  .record(LanguageTag, TextValue, {
+    error: (issue) =>
+      issue.code === "invalid_key"
+        ? LANGUAGE_TAG_KEY_MESSAGE
+        : issue.code === "invalid_type"
+          ? 'テキストは、言語タグをキーにしたオブジェクト（例: { "ja": "…", "en": "…" }）で書いてください'
+          : undefined,
+  })
   // JSON Schema では確かめない（大文字小文字を無視した比較は JSON Schema で書けない）
   .refine((v) => !hasCaseInsensitiveDuplicate(Object.keys(v)), {
     message: "大文字小文字だけが違う言語タグを並べないでください",
@@ -169,6 +179,29 @@ export const LocalizedText = z
   .describe(
     "言語タグをキーにしたテキスト。大文字小文字を無視して同じになるキー（ja と JA など）を並べない（JSON Schema では確かめない）",
   );
+
+/**
+ * `__proto__` のキーを断る（テキストのキーは言語タグにする。docs/storage-rule.md の 4 章）。
+ * zod の z.record() は、結果のオブジェクトの prototype を書き換えないよう、`__proto__` のキーを確かめずに飛ばして
+ * 結果から取り除く。JSON.parse() は `__proto__` を普通のキーとして残すので、そのままでは、言語タグでない
+ * `__proto__` のキーを黙って消して通してしまう（JSON Schema は propertyNames の pattern で落とす）。
+ * そのため、z.record() の前に、入力のオブジェクトをそのまま見て断る。断ったときは、そのテキストのほかの誤りは出さない。
+ *
+ * 値は書き換えずに次へ渡す。z.transform() にするのは、入力の型（z.input）を LocalizedTextRecord と同じに保ち、
+ * z.toJSONSchema() が入力と出力のどちらの形でも LocalizedTextRecord の JSON Schema を出すようにするため。
+ */
+const WithoutProtoKey = z.transform((value: z.input<typeof LocalizedTextRecord>, ctx) => {
+  if (typeof value === "object" && value !== null && Object.hasOwn(value, "__proto__")) {
+    ctx.issues.push({ code: "custom", input: value, path: ["__proto__"], message: LANGUAGE_TAG_KEY_MESSAGE });
+  }
+  return value;
+});
+
+/**
+ * 多言語テキスト（LocalizedTextRecord）。`__proto__` のキーを先に断る（WithoutProtoKey）。
+ * JSON Schema には LocalizedTextRecord の形がそのまま出る（`__proto__` は propertyNames の pattern で落ちる）。
+ */
+export const LocalizedText = WithoutProtoKey.pipe(LocalizedTextRecord);
 export type LocalizedText = z.infer<typeof LocalizedText>;
 
 /** 数値（時間数、単位やポイントの数）の刻み。小数は .25、.5、.75 だけ */
