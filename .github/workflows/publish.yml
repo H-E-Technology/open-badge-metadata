@@ -51,8 +51,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # prepublishOnly が、pnpm typecheck・pnpm test・pnpm build・pnpm test:build を順に動かし、
       # どれかが落ちれば公開しない。--provenance を付けると、出所の証明を作れないときに公開せず落ちる
-      # （付けないと、pnpm は trusted publishing で出所の証明を自動で付けるが、作れなくても警告だけで公開する）
+      # （付けないと、pnpm は trusted publishing で出所の証明を自動で付けるが、作れなくても警告だけで公開する）。
+      # --no-git-checks: タグの push では、checkout はタグを取り出すので HEAD がブランチに付いておらず、
+      # pnpm の git の確認（今のブランチが main か）が ERR_PNPM_GIT_UNKNOWN_BRANCH で止まる。
+      # ブランチの確認は、上の「タグがパッケージの版と同じで、main のコミットに付いている」が代わりに行う。
+      # 引数を変えるときは、ci.yml の「npm への公開の dry-run」も合わせる（tests/workflows.test.ts が確かめる）
       - name: npm に公開する
         env:
           DIST_TAG: ${{ steps.release.outputs.dist-tag }}
-        run: pnpm publish --provenance --access public --tag "$DIST_TAG"
+        run: pnpm publish --provenance --access public --no-git-checks --tag "$DIST_TAG"

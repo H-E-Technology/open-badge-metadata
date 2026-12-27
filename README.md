@@ -28,6 +28,8 @@ pnpm add @h-e-technology/open-badge-metadata zod
 
 zod は `peerDependencies`（`^4.5.0`）なので、利用する側で入れます。公開している zod のスキーマ（`LocalizedText`、`MicroCredentialDescriptors` など）と `ProfileDefinition` は、利用する側の zod のスキーマとそのまま組み合わせられます。検査は zod 4.5.0（範囲の下限）と、ロックファイルの版の両方で通しています。配信している JSON Schema はロックファイルの版の zod で作っており、下限の版で作っても同じになることを CI で確かめています。
 
+パッケージは ES モジュールです。CommonJS からも `require("@h-e-technology/open-badge-metadata")` で読めます（Node.js が ES モジュールを `require()` で読む仕組みを使います。`engines` の下限の Node.js 22.18.0 から既定で使えます）。TypeScript は、`moduleResolution` が `NodeNext` と `Bundler` のどちらでも型を読めます。下の例は、`pnpm pack` の包みを新しいプロジェクトに入れて、ES モジュール、CommonJS、TypeScript（`NodeNext` と `Bundler`）で動かすテスト（`tests/build/packed.test.ts`）で確かめています。
+
 ```ts
 import {
   microCredentialProfile,
@@ -89,7 +91,7 @@ pnpm install
 pnpm typecheck
 pnpm test
 pnpm build        # dist/ に JS・型・JSON Schema を出す
-pnpm test:build   # site/ を作り、dist/ と site/ の中身、package.json の exports、パッケージに入る .map の参照先、型定義を TypeScript 6 でも読めることを確かめる（pnpm build の後）
+pnpm test:build   # site/ を作り、dist/ と site/ の中身、package.json の exports、パッケージに入る .map の参照先、型定義を TypeScript 6 でも読めること、pnpm pack の包みを新しいプロジェクトに入れて README と docs の例が動くことを確かめる（pnpm build の後）
 ```
 
 署名付きのバッジを 1EdTech の検証ツールのソースで確かめる手順（Docker を使う。CI では動かさない）は [docs/production-readiness.md](docs/production-readiness.md) にあります。

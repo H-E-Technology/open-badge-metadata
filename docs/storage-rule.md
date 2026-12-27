@@ -175,13 +175,15 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 
 const badgeAjv = new Ajv2019({ strictTuples: false });
-addFormats(badgeAjv);
+addFormats.default(badgeAjv);
 const validateBadgeJson = badgeAjv.compile(badgeSchema); // schema.json
 
 const profileAjv = new Ajv2020();
-addFormats(profileAjv);
+addFormats.default(profileAjv);
 const validateMetadataJson = profileAjv.compile(profileSchema); // dist/schemas/<id>.json
 ```
+
+ajv-formats は CommonJS のパッケージで、関数そのものと、同じ関数を持つ `default` の両方を出している。ES モジュールから既定の import で読むと、TypeScript の `module: "NodeNext"` では、import した値はモジュール全体の型になり、`addFormats(badgeAjv)` は型の誤りになる。`addFormats.default(...)` と書くと、JavaScript、TypeScript の `NodeNext` と `Bundler` のどれでも、型検査を通って動く（`tests/build/packed.test.ts` が、この例を `pnpm pack` の包みを入れたプロジェクトで動かして確かめている）。
 
 この読み込み方で、上の「公開するファイル」で挙げた、JSON Schema では確かめない決まりのほかは、`validateBadge()` と `validateMetadata()` と同じ結果になる。
 

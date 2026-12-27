@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -22,8 +22,8 @@ import { sitePathSegments } from "../../scripts/published.ts";
  * ビルドの出力を確かめる。pnpm build と scripts/build-site.ts の後に動かす（pnpm test:build）。
  * - dist/ の JSON が、ソースの値と同じ内容であること
  * - site/ に、公開先の URL と同じ並びでファイルが置かれていること
- * - package.json の exports が指すファイルが存在すること
- * - パッケージに入る .map の参照先が、パッケージの中で解決できること
+ * - package.json の exports が指すファイルが存在すること。CommonJS からも require() で読めること
+ * - パッケージに要るファイルが入り、.map の参照先が、パッケージの中で解決できること
  */
 
 const root = join(import.meta.dirname, "..", "..");
@@ -135,6 +135,36 @@ describe("package.json の exports", () => {
     }
   });
 
+  it("dist/ の JS に top-level await が無く、CommonJS から require() で読める", () => {
+    // Node.js は ES モジュールを require() で読める（engines.node の下限の 22.18.0 から既定で使える）が、
+    // top-level await のあるモジュールは ERR_REQUIRE_ASYNC_MODULE で読めない
+    const files = readdirSync(dist, { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".js"))
+      .map((file) => join(dist, file));
+    expect(files).toContain(join(dist, "index.js"));
+    const script = [
+      "const failed = [];",
+      "for (const file of JSON.parse(process.argv[1])) {",
+      "  try { require(file); } catch (error) { failed.push(`${file}: ${error.code ?? error.message}`); }",
+      "}",
+      "console.log(JSON.stringify(failed));",
+    ].join("\n");
+    const failed = execFileSync(process.execPath, ["--input-type=commonjs", "-e", script, JSON.stringify(files)], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    expect(JSON.parse(failed)).toEqual([]);
+  });
+
+  it("パッケージ名で require() すると、import と同じファイルに解決される", () => {
+    const resolved = execFileSync(
+      process.execPath,
+      ["--input-type=commonjs", "-e", `console.log(require.resolve(${JSON.stringify(packageJson.name)}))`],
+      { cwd: root, encoding: "utf8" },
+    ).trim();
+    expect(resolved).toBe(resolve(packageJson.name));
+  });
+
   it("exports の * を含まない行き先は、すべて存在する", () => {
     const targets = Object.values(packageJson.exports).flatMap((t) =>
       typeof t === "string" ? [t] : Object.values(t),
@@ -145,7 +175,7 @@ describe("package.json の exports", () => {
   });
 });
 
-describe("パッケージに入る .map", () => {
+describe("パッケージに入るファイル", () => {
   /** pnpm pack で作るパッケージに入るファイル（パッケージのルートからの相対パス） */
   const packed = (
     JSON.parse(
@@ -153,6 +183,12 @@ describe("パッケージに入る .map", () => {
     ) as { files: { path: string }[] }
   ).files.map((f) => f.path);
   const maps = packed.filter((file) => file.endsWith(".map"));
+
+  it("README.md、LICENSE、CHANGELOG.md、package.json と、入口のファイルが入っている", () => {
+    for (const file of ["README.md", "LICENSE", "CHANGELOG.md", "package.json", "dist/index.js", "dist/index.d.ts"]) {
+      expect(packed).toContain(file);
+    }
+  });
 
   it("宣言マップとソースマップが入っている", () => {
     expect(maps.some((file) => file.endsWith(".d.ts.map"))).toBe(true);

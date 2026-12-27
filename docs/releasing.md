@@ -42,12 +42,37 @@ npm への公開は、GitHub Actions の `Publish`（`.github/workflows/publish.
 `Publish` がすること:
 
 1. タグがパッケージの版（`package.json` の `version` に `v` を付けたもの）と同じで、タグのコミットが main にあることを確かめる。違えば公開しない。
-2. `pnpm publish --provenance --access public` で公開する。`prepublishOnly` が `pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm test:build` を順に動かし、どれかが落ちれば公開しない。`--provenance` を付けているので、出所の証明（provenance）を作れないときも公開しない。
+2. `pnpm publish --provenance --access public --no-git-checks` で公開する。`prepublishOnly` が `pnpm typecheck`、`pnpm test`、`pnpm build`、`pnpm test:build` を順に動かし、どれかが落ちれば公開しない。`--provenance` を付けているので、出所の証明（provenance）を作れないときも公開しない。`--no-git-checks` は、pnpm の git の確認（今のブランチが `main` か、手元の変更が無いか、リモートより古くないか）を切る。タグの push で動くジョブはタグを取り出すので、HEAD がブランチに付いておらず、この確認が `ERR_PNPM_GIT_UNKNOWN_BRANCH` で止まるためである。ブランチの確認は、1 の確認が代わりに行う。
 3. dist-tag は、版に `-` を含む試用の版（`1.0.0-rc.1` など）は `next`、ほかは `latest` にする。
 
 ジョブは GitHub の environment「`npm`」で動く。environment に承認者を付けておくと、承認するまで公開は始まらない。
 
+CI（`.github/workflows/ci.yml` の「npm への公開の dry-run」）は、PR と main への push のたびに、HEAD をブランチから外した状態で、`Publish` と同じ引数の `pnpm publish` を `--dry-run` で動かす（npm にはログインせず、公開もしない。`--provenance` は GitHub Actions の OIDC のトークンが要るので外す）。2 つの引数がそろっていることは `tests/workflows.test.ts` が確かめる。
+
 手元から `pnpm publish` したときも、`prepublishOnly` が同じ確認（`pnpm test:build` まで）を動かす。手元からの公開には出所の証明が付かないので、手元から出すのは、下の最初の試用の版だけにする。
+
+### `Publish` が落ちたとき
+
+`Publish` は、タグのコミットのワークフローとソースで動く。ワークフローやソースを直すコミットを main に入れても、もとのタグは直す前のコミットを指したままなので、GitHub Actions の「Re-run」では直らない。次の順で戻す。
+
+1. その版が npm に出たかを確かめる。
+
+   ```bash
+   pnpm view @h-e-technology/open-badge-metadata@<版> version
+   ```
+
+2. **出ていない**（版が表示されない。パッケージそのものがまだ npm に無いときは `E404` になる）とき: 直す PR を作って main にマージし、リモートのタグを消して、直したコミットに同じタグを付け直す。`package.json` の版と CHANGELOG の項は変えない。
+
+   ```bash
+   git fetch origin
+   git push origin :refs/tags/v<版>
+   git tag -d v<版>
+   git tag v<版> <直した後の main のコミット>
+   git push origin v<版>
+   ```
+
+3. **出た**とき: npm は、一度出た版の番号を、取り消した後も使い直させない。同じ版の番号で出し直さず、パッチの版を上げた PR（`package.json` の `version` と CHANGELOG の項）をマージして、その版のタグを付ける。出た版に誤りがあるときは、`npm deprecate` で利用者に知らせる。
+4. trusted publishing は、設定してから 2 日のうちに一度公開しないと無効になる（下の「最初の公開の前に用意すること」の 4）。直すのに 2 日を超えたときは、タグを付け直す前に、npmjs.com で設定し直す。
 
 ### 最初の公開の前に用意すること
 

@@ -70,6 +70,26 @@ jobs:
           diff -r "$RUNNER_TEMP/dist-lockfile/schemas" dist/schemas
           diff -r "$RUNNER_TEMP/dist-lockfile/rule" dist/rule
 
+  # publish.yml の pnpm publish を、タグの push と同じく HEAD をブランチから外した状態で、公開せずに（--dry-run）動かす。
+  # npm にはログインせず、environment も使わない。--provenance は GitHub Actions の OIDC のトークンが要るので外す。
+  # prepublishOnly（typecheck・test・build・test:build）もここで動く
+  publish-dry-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: npm への公開の dry-run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: pnpm
+      - name: タグの push と同じく、HEAD をブランチから外す
+        run: git checkout --detach
+      - run: pnpm install --frozen-lockfile
+      - name: 公開せずに pnpm publish を動かす
+        run: pnpm publish --dry-run --access public --no-git-checks --tag next
+
   # 公開した版のファイル（published/<ルール>/<版>/ の下）は、追加だけを許す（docs/releasing.md）。
   # PR では PR の基のコミット、main への push では push の前のコミットと比べる。
   # push の前のコミットが今のコミットの祖先でない（force push で履歴を書き換えた）ときは、
