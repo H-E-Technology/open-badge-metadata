@@ -368,9 +368,10 @@ const supplementaryOfLength = (n: number): string => "😀".repeat(n);
 // ---- テスト ----
 
 /**
- * 上限いっぱいのバッジの検証の時間。目安は 1 秒（issue #95）。
- * 手元（Apple Silicon、Node 26）では validateBadge() が約 0.6 秒、Ajv が約 0.53 秒で終わる。
- * CI の機械は速さが揺れるので、落ちないよう、しきい値は 3 秒にしている。実測は標準出力に出す。
+ * 上限いっぱいのバッジの検証の時間（docs/storage-rule.md の 4 章）。
+ * 手元（Apple Silicon、Node 26）では validateBadge() が約 0.6 秒、Ajv が約 0.55 秒、
+ * GitHub Actions の CI（ubuntu-latest）では validateBadge() が約 1.1〜1.6 秒、Ajv が約 0.5〜0.9 秒で終わる。
+ * CI の機械は速さが揺れるので、落ちないよう、しきい値は CI の実測に 2 倍ほどの余裕をとった 3 秒にしている。実測は標準エラー出力に出す。
  * 3 回測り、中央値で比べる。ほかのテストの大きな値がメモリに残っていない、このファイルの最初に測る。
  */
 const TIME_LIMIT_MS = 3000;

@@ -440,6 +440,29 @@ th:nth-child(3), td:nth-child(3) { width:6%; white-space:nowrap; }
 
 ---
 
+<style scoped>
+th:nth-child(1), td:nth-child(1) { width:75%; }
+table td { padding:.3em .7em; }
+li { font-size:18pt; line-height:1.5; }
+</style>
+
+# 配列の件数と文字列の長さの上限
+
+| 対象 | 上限 |
+| --- | --- |
+| 配列（構造化データとバッジ本体の、すべての配列） | 100 件 |
+| 授業言語（`languages`） | 10 件 |
+| テキストの言語の数（キーの数） | 10 |
+| テキストの値、発行機関の名前、名称、内容 | 10,000 文字 |
+| URL、組織の識別子 | 2,048 文字 |
+| 言語タグ（テキストのキー、`languages` の値） | 2,048 文字 |
+
+- 長さはコードポイントで数える（JSON Schema の `maxLength` と同じ。絵文字も 1 文字）
+- 内容（`achievement.description`）の 10,000 文字は、OB 3.0 本体には無い、このルールだけの制限。長い講座の説明は書けない
+- 上限が無いと、重なりの検証の時間が件数の 2 乗で増え、とても長い値では正規表現が例外を投げる。上限を超えた値は、正規表現に掛ける前に長さで断る
+
+---
+
 # OB 3.0 本体の項目を使わない理由
 
 本体にも近い項目があるが、記述子の格納先にはしない。意味が合えば併記してよい
@@ -479,6 +502,7 @@ th:nth-child(3), td:nth-child(3) { width:6%; white-space:nowrap; }
 
 <style scoped>
 td:first-child code { white-space:nowrap; }
+li { font-size:19pt; }
 </style>
 
 # 公開するファイル
@@ -497,9 +521,14 @@ td:first-child code { white-space:nowrap; }
 
 ---
 
+<style scoped>
+.cols { grid-template-columns:1fr 1fr; gap:0 40px; }
+.cols li, .cols p { font-size:17pt; }
+</style>
+
 # criteria.narrative の作り方
 
-<div class="cols wide-right">
+<div class="cols">
 <div>
 
 ### 書式
@@ -596,7 +625,7 @@ td:first-child code { white-space:nowrap; }
 
 # 検証で確かめること
 
-バッジ全体について、次の 5 つを確かめる。このパッケージの `validateBadge()` が行う
+バッジ全体について、次の 6 つを確かめる。このパッケージの `validateBadge()` が行う
 
 1. 必須の記述子がそろっていて、項目一覧の形に合っている
 2. `criteria.narrative` が、構造化データから決まった書式で作った文章と一致する
@@ -605,6 +634,7 @@ td:first-child code { white-space:nowrap; }
    発行機関の名前、発行日（タイムゾーン付きの日時）、学習者を識別する情報、名称、内容
    名前・名称・内容は、改行とタブのほかの制御文字と、文字の向きを変える制御を含まない
 5. `@context` と `credentialSchema` が、決まりのとおりに入っている
+6. 配列の件数、テキストの言語の数、文字列の長さが、上限を超えていない
 
 署名と、OB 3.0 本体の項目の細かい形は確かめない。そちらは OB 3.0 本体の JSON Schema と検証ツールが担う
 
