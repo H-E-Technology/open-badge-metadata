@@ -107,7 +107,7 @@ pnpm install
 pnpm typecheck
 pnpm test
 pnpm build        # dist/ に JS・型・JSON Schema を出す
-pnpm test:build   # site/ を作り、dist/ と site/ の中身、package.json の exports、パッケージに入る .map の参照先、型定義を TypeScript 6 でも読めること、pnpm pack の包みを新しいプロジェクトに入れて README と docs の例が動くことを確かめる（pnpm build の後）
+pnpm test:build   # site/ を作り、dist/ と site/ の中身、package.json の exports、パッケージに入る .map の参照先、型定義を TypeScript 6 でも読めること（TypeScript 6 は、ルートの依存とは別に、`tests/build/ts6/` にそのロックファイルの版で入れる）、pnpm pack の包みを新しいプロジェクトに入れて README と docs の例が動くことを確かめる（pnpm build の後）
 ```
 
 `main` は、PR を出し、CI を通してから変えます。

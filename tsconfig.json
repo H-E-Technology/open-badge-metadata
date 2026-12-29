@@ -22,6 +22,7 @@
     "noUnusedParameters": true
   },
   "include": ["src/**/*.ts", "tests/**/*.ts", "scripts/**/*.ts"],
-  // パッケージを使う側のコード。dist/ を読むので、pnpm build の後に tests/build/types.test.ts が確かめる
-  "exclude": ["tests/build/consumer"]
+  // パッケージを使う側のコード。dist/ を読むので、pnpm build の後に tests/build/types.test.ts が確かめる。
+  // tests/build/ts6 は、そのテストで使う TypeScript 6 を入れる場所
+  "exclude": ["tests/build/consumer", "tests/build/ts6"]
 }
