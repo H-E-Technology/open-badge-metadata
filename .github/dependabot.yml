@@ -1,14 +1,11 @@
 # 依存（npm の項目と pnpm のロックファイル）と、ワークフローの Actions の更新を知らせる
 version: 2
 updates:
+  # 型定義を TypeScript 6 で読めるかを確かめるための TypeScript（tests/build/ts6/）は、版を固定しているので対象にしない
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
-    ignore:
-      # 型定義を古い版の TypeScript で読めるかを確かめるための版（tests/build/types.test.ts）。6 の範囲から上げない
-      - dependency-name: typescript6
-        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

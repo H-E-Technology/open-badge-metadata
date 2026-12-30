@@ -1,0 +1,9 @@
+{
+  "name": "open-badge-metadata-ts6",
+  "private": true,
+  "description": "型定義を TypeScript 6 でも読めるかを確かめるための TypeScript（tests/build/types.test.ts）。ルートの依存とは別に入れる",
+  "packageManager": "pnpm@11.29.0",
+  "devDependencies": {
+    "typescript": "6.0.3"
+  }
+}
