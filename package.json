@@ -49,7 +49,7 @@
     "@digitalcredentials/open-badges-context": "^3.0.0",
     "@types/commonmark": "^0.27.10",
     "@types/node": "^26.6.12",
-    "ajv": "^8.20.0",
+    "ajv": "^8.21.0",
     "ajv-formats": "^3.0.1",
     "commonmark": "^0.31.2",
     "jsonld": "^9.0.0",
